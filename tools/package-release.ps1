@@ -47,6 +47,7 @@ $publicDocs = @(Get-AllowedFiles 'docs' @('.md','.json','.png','.jpg')) +
 $sourceFiles = @($common + $sourceRootFiles + $publicDocs +
     @(Get-AllowedFiles 'src' @('.cs')) + @(Get-AllowedFiles 'tests' @('.cs','.ps1','.py')) +
     @(Get-AllowedFiles 'tools' @('.cs','.ps1','.py','.txt')) +
+    'assets/watcher.ico' +
     @(Get-AllowedFiles 'assets' @('.png','.wav','.json','.txt')) | Sort-Object -Unique)
 $windowsFiles = @($common + $publicDocs + @('Start-Codex-Dragon.exe','Watch-Codex-Dragon.exe') +
     @($runtimeAssets | ForEach-Object { 'assets/' + $_ }) | Sort-Object -Unique)

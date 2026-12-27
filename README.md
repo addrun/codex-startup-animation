@@ -4,7 +4,7 @@
 
 ![动画预览](docs/images/preview.png)
 
-[下载与版本列表](https://github.com/mysterious-shhr/codex-startup-animation/releases) · [安装与启用](#安装与启用) · [配置](#配置) · [常见问题](#常见问题) · [开发说明](docs/DEVELOPMENT.md) · [验证记录](VALIDATION.md) · [公开前隐私检查](docs/PRIVACY_REVIEW.md)
+[下载与版本列表](https://github.com/addrun/codex-startup-animation/releases) · [安装与启用](#安装与启用) · [配置](#配置) · [常见问题](#常见问题) · [开发说明](docs/DEVELOPMENT.md) · [验证记录](VALIDATION.md) · [公开前隐私检查](docs/PRIVACY_REVIEW.md)
 
 这是独立的 Windows 桌面辅助程序，未由 OpenAI 发布或背书。源码基于 [mytjxs/codex-startup-animation](https://github.com/mytjxs/codex-startup-animation) 修改；第三方代码、角色和音频来源见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。当前项目没有统一开源许可证，不能将整个仓库视为 MIT 授权。
 
@@ -37,7 +37,7 @@
 
 ## 下载哪个文件
 
-在 [Release 列表](https://github.com/mysterious-shhr/codex-startup-animation/releases) 中选择较新的版本，并从它的 Assets 下载。当前运行版本为 [v2026.10.14](https://github.com/mysterious-shhr/codex-startup-animation/releases/tag/v2026.10.14)，标记为预发布，包含托盘恢复修复、单独关闭官方登录任务的脚本及此前的眼部竖线修复。实际验证范围见 [验证记录](VALIDATION.md)。
+在 [Release 列表](https://github.com/addrun/codex-startup-animation/releases) 中选择较新的版本，并从它的 Assets 下载。当前运行版本为 [v2026.12.27](https://github.com/addrun/codex-startup-animation/releases/tag/v2026.12.27)，标记为预发布，为系统托盘、监视器 EXE 和登录快捷方式加入了龙娘头像，保留托盘恢复修复、单独关闭官方登录任务的脚本及此前的眼部竖线修复。实际验证范围见 [验证记录](VALIDATION.md)。
 
 | 文件 | 用途 |
 | --- | --- |

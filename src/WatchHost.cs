@@ -86,6 +86,7 @@ namespace DragonLauncher
         private readonly Dictionary<int, bool> matchCache = new Dictionary<int, bool>();
         private readonly System.Windows.Forms.Timer timer = new System.Windows.Forms.Timer();
         private readonly NotifyIcon tray = new NotifyIcon();
+        private readonly System.Drawing.Icon trayIcon;
         private readonly Stopwatch clock = Stopwatch.StartNew();
         private readonly Stopwatch processScanClock = Stopwatch.StartNew();
         private Mutex mutex;
@@ -130,7 +131,12 @@ namespace DragonLauncher
             Text = "Codex 龙娘监视器"; FormBorderStyle = FormBorderStyle.FixedToolWindow;
             timer.Interval = 1000; timer.Tick += OnTimer;
             tray.Text = "Codex 龙娘动画监视器";
-            tray.Icon = System.Drawing.SystemIcons.Application;
+            using (var icons = typeof(WatchHost).Assembly.GetManifestResourceStream("DragonLauncher.watcher.ico"))
+            {
+                if (icons != null)
+                    trayIcon = new System.Drawing.Icon(icons, SystemInformation.SmallIconSize);
+            }
+            tray.Icon = trayIcon ?? System.Drawing.SystemIcons.Application;
             tray.Visible = !diagnostic;
             var menu = new ContextMenuStrip();
             menu.Items.Add("查看状态", null, delegate { ShowStatus(); });
@@ -607,6 +613,7 @@ namespace DragonLauncher
         {
             if (!exiting) { e.Cancel = true; Hide(); return; }
             try { tray.Dispose(); } catch { }
+            if (trayIcon != null) trayIcon.Dispose();
             try { if (stopEvent != null) stopEvent.Dispose(); } catch { }
             try { if (mutex != null) { mutex.ReleaseMutex(); mutex.Dispose(); } } catch { }
         }

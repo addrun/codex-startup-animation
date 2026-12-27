@@ -34,6 +34,8 @@ Write-Output ('已生成：' + (Join-Path $projectRoot 'Start-Codex-Dragon.exe')
 $watchArguments = @($buildArguments | Where-Object { $_.StartsWith('/') -and $_ -notlike '/out:*' })
 $watchArguments += '/out:' + (Join-Path $projectRoot 'Watch-Codex-Dragon.exe')
 $watchArguments += '/main:DragonLauncher.WatchProgram'
+$watchArguments += '/win32icon:' + (Join-Path $projectRoot 'assets/watcher.ico')
+$watchArguments += '/resource:' + (Join-Path $projectRoot 'assets/watcher.ico') + ',DragonLauncher.watcher.ico'
 $watchArguments += '/r:' + (Join-Path $frameworkPath 'System.Management.dll')
 $watchArguments += '/r:' + (Join-Path $frameworkPath 'System.Windows.Forms.dll')
 $watchArguments += '/r:' + (Join-Path $frameworkPath 'System.Drawing.dll')

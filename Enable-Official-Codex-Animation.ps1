@@ -67,7 +67,7 @@ $shortcut.TargetPath = $watcher
 $shortcut.Arguments = $startupArguments
 $shortcut.WorkingDirectory = $root
 $shortcut.Description = '观察 Codex 官方应用启动并显示龙娘动画'
-$shortcut.IconLocation = (Join-Path $root 'Start-Codex-Dragon.exe') + ',0'
+$shortcut.IconLocation = $watcher + ',0'
 $shortcut.Save()
 
 try {
