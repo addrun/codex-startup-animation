@@ -92,7 +92,7 @@ namespace DragonLauncher
             internal DrawingGroup Portrait;
             internal EyeRig Eyes;
             internal byte[] HairSource, HairPixels;
-            internal BitmapSource HairBitmap, FirstFrame;
+            internal BitmapSource HairBitmap;
             internal double PoseTime;
         }
 
@@ -112,13 +112,6 @@ namespace DragonLauncher
                 scene.Arrange(new Rect(0, 0, DesignWidth, DesignHeight));
                 scene.UpdateLayout();
                 if (cancelled()) return null;
-                var visual = new DrawingVisual();
-                using (var dc = visual.RenderOpen())
-                    dc.DrawRectangle(new VisualBrush(scene) { Stretch = Stretch.Fill }, null,
-                        new Rect(0, 0, ExportWidth, ExportHeight));
-                var frame = new RenderTargetBitmap(ExportWidth, ExportHeight, 96, 96, PixelFormats.Pbgra32);
-                frame.Render(visual);
-                frame.Freeze();
                 BitmapSource hair = null;
                 if (scene.waitingHairBitmap != null)
                 {
@@ -129,7 +122,7 @@ namespace DragonLauncher
                     Opened = scene.opened, Closed = scene.closed, Title = scene.titleGlyph,
                     Greeting = scene.greetingGlyph, English = scene.englishGlyph, Portrait = scene.portrait,
                     Eyes = scene.eyes, HairSource = scene.waitingHairSource, HairPixels = scene.waitingHairPixels,
-                    HairBitmap = hair, FirstFrame = frame, PoseTime = scene.waitingHairPoseTime
+                    HairBitmap = hair, PoseTime = scene.waitingHairPoseTime
                 };
             }
             finally { scene.ReleaseWaitingEffects(); }
@@ -210,7 +203,7 @@ namespace DragonLauncher
             if (prepared != null && prepared.HairBitmap != null)
             {
                 waitingHairSource = prepared.HairSource;
-                waitingHairPixels = (byte[])prepared.HairPixels.Clone();
+                waitingHairPixels = prepared.HairPixels; // exclusive ownership transferred by the preparation worker
                 waitingHairBitmap = new WriteableBitmap(prepared.HairBitmap);
                 waitingHairPoseTime = prepared.PoseTime;
             }

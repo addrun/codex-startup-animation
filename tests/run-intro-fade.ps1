@@ -62,7 +62,8 @@ try{
     $config.SelectSingleNode('/launcher/startupTimeoutSeconds').InnerText='24'
     $config.Save((Join-Path $folder 'launcher.config.xml'))
     $delay=if($case -eq 'late'){11000}else{250}
-    $fixtureArguments='--window-delay-ms 20 --ready-delay-ms '+$delay+' --lifetime-ms 28000 --control "'+$control+'" --marker "'+$marker+'"'
+    $windowDelay=if($case -eq 'late'){1800}else{20}
+    $fixtureArguments='--window-delay-ms '+$windowDelay+' --ready-delay-ms '+$delay+' --lifetime-ms 28000 --control "'+$control+'" --marker "'+$marker+'"'
     if($CaptureScreen -and $case -eq 'early'){
         $fixture=Start-Owned $target ($fixtureArguments+' --topmost') $folder
         if(-not (Wait-For {Test-Path -LiteralPath $marker} 3000)){throw 'Owned capture fixture did not start'}
@@ -70,6 +71,17 @@ try{
     }
     $overlay=Start-Owned $launcher $(if($case -eq 'reduced'){'--observe --reduced-motion'}else{'--observe'}) $folder
     if(-not ($CaptureScreen -and $case -eq 'early')){$fixture=Start-Owned $target $fixtureArguments $folder}
+    if($case -eq 'late'){
+        $started=[Diagnostics.Stopwatch]::StartNew()
+        while([SoundOverlayNative]::Find($fixture.Id) -eq 0){
+            if([SoundOverlayNative]::Find($overlay.Id) -ne 0 -and [SoundOverlayNative]::Find($fixture.Id) -eq 0){throw 'Overlay appeared before target'}
+            if($started.ElapsedMilliseconds -gt 5000){throw 'No visible delayed target'}
+            Start-Sleep -Milliseconds 10
+        }
+        $visibleAt=$started.ElapsedMilliseconds
+        if(-not (Wait-For { [SoundOverlayNative]::Find($overlay.Id) -ne 0 } 1000)){throw 'Overlay missed delayed window'}
+        Write-Output ('Visible target to overlay (ms): '+($started.ElapsedMilliseconds-$visibleAt))
+    }
     if($case -eq 'loss'){
         if(-not (Wait-For {@(Events $folder|Where-Object event -eq 'page_ready_deferred').Count -eq 1} 5000)){throw 'Early page readiness was not deferred'}
         [IO.File]::WriteAllText($control,'blank:1')
@@ -105,7 +117,11 @@ try{
     if($case -eq 'reduced'){$pass=$pass -and $fade.Count -eq 0 -and [double]$dismiss[0].seconds -lt 5 -and @($events|Where-Object event -eq 'sound_started').Count -eq 0}
     elseif($case -in @('fade-escape','fade-close')){$pass=$pass -and $skip.Count -eq 1}
     else{$pass=$pass -and $fade.Count -eq 1 -and [double]$dismiss[0].seconds -ge 8.3 -and [Array]::IndexOf($events,$intro[0]) -lt [Array]::IndexOf($events,$dismiss[0])}
-    if($case -eq 'late'){$pass=$pass -and [double]$dismiss[0].seconds -ge 11.5}
+    if($case -eq 'late'){
+        $targetShown=@($events|Where-Object event -eq 'target_visible')
+        $pass=$pass -and [double]$dismiss[0].seconds -ge 11.5 -and $targetShown.Count -eq 1 -and
+            @($events | Where-Object { $_.event -in @('animation_started','sound_started','overlay_shown') -and [double]$_.seconds -lt [double]$targetShown[0].seconds }).Count -eq 0
+    }
     if($case -eq 'loss'){$pass=$pass -and @($events|Where-Object event -eq 'page_content_lost').Count -ge 1 -and @($events|Where-Object event -eq 'page_content_ready').Count -ge 2}
     if($case -notin @('missing-audio','silent','zero','reduced')){$pass=$pass -and @($events|Where-Object event -eq 'sound_finished').Count -eq 1 -and @($events|Where-Object event -eq 'sound_fade_completed').Count -eq 0}
     $results.Add([pscustomobject]@{name=$case;passed=$pass;exitCode=$overlay.ExitCode;events=$events;folder=$folder})

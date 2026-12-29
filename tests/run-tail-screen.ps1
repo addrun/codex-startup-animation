@@ -36,7 +36,7 @@ foreach ($scenario in $modes) {
     $config.SelectSingleNode('/launcher/respectReducedMotion').InnerText = 'false'
     $config.SelectSingleNode('/launcher/startupTimeoutSeconds').InnerText = '19'
     $config.Save((Join-Path $folder 'launcher.config.xml'))
-    $arguments = if ($scenario -eq 'waiting') { '--waiting-preview' } else { '--observe --startup-test' }
+    $arguments = if ($scenario -eq 'waiting') { '--waiting-preview' } else { '--observe --startup-test --media-fixture' }
     $clock = [Diagnostics.Stopwatch]::StartNew()
     $process = Start-Process -FilePath $copy -ArgumentList $arguments -WorkingDirectory $folder -WindowStyle Hidden -PassThru
     try {

@@ -7,7 +7,6 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
-using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 
 namespace DragonLauncher
@@ -19,8 +18,8 @@ namespace DragonLauncher
         int CloseDeadlineMilliseconds { get; }
     }
 
-    // Fade a composed still of our own waiting scene. The opaque video HWND
-    // remains unchanged; only the temporary, video-free HWND is transparent.
+    // Share the live WPF scene after the native video has been removed.
+    // Only the temporary window uses per-pixel transparency.
     public sealed class ReadyExitTransition : IDisposable
     {
         [StructLayout(LayoutKind.Sequential)]
@@ -37,7 +36,7 @@ namespace DragonLauncher
         private readonly Stopwatch clock = new Stopwatch();
         private readonly Stopwatch fadeClock = new Stopwatch();
         private Window layer;
-        private Image image;
+        private VisualBrush sceneBrush;
         private bool disposed, running, fading, finishing, contentRendered;
         private int composedFrames;
         private NativeRect bounds;
@@ -68,25 +67,14 @@ namespace DragonLauncher
                 if (width < 1 || height < 1 || width > 8192 || height > 8192)
                     throw new InvalidOperationException("Animation window bounds are invalid.");
                 content.UpdateLayout();
-                var visual = new DrawingVisual();
-                using (var drawing = visual.RenderOpen())
-                    drawing.DrawRectangle(new VisualBrush(content) { Stretch = Stretch.Fill }, null, new Rect(0, 0, width, height));
-                var bitmap = new RenderTargetBitmap(width, height, 96, 96, PixelFormats.Pbgra32);
-                bitmap.Render(visual); bitmap.Freeze();
-                byte[] pixels = new byte[width * height * 4];
-                bitmap.CopyPixels(pixels, width * 4, 0);
-                int opaque = 0;
-                for (int offset = 3; offset < pixels.Length; offset += 4) if (pixels[offset] >= 250) opaque++;
-                if (opaque < width * height * 0.95)
-                    throw new InvalidOperationException("The composed waiting scene is not opaque.");
-                image = new Image { Source = bitmap, Stretch = Stretch.Fill, IsHitTestVisible = false };
+                sceneBrush = new VisualBrush(content) { Stretch = Stretch.Fill, AutoLayoutContent = false };
                 layer = new Window {
                     Title = "GPT 龙娘 · Codex 交接", WindowStyle = WindowStyle.None,
                     ResizeMode = ResizeMode.NoResize, AllowsTransparency = true,
                     Background = Brushes.Transparent, Topmost = true, ShowInTaskbar = false,
                     ShowActivated = true, Width = host.ActualWidth, Height = host.ActualHeight,
                     Left = host.Left, Top = host.Top, WindowStartupLocation = WindowStartupLocation.Manual,
-                    Content = image
+                    Content = new Border { Background = sceneBrush }
                 };
                 layer.SourceInitialized += PlaceLayer;
                 layer.ContentRendered += LayerRendered;
@@ -196,7 +184,7 @@ namespace DragonLauncher
             CompositionTarget.Rendering -= Composed;
             host.Dispatcher.ShutdownStarted -= DispatcherShutdown;
             clock.Stop(); fadeClock.Stop();
-            if (image != null) { image.Source = null; image = null; }
+            if (sceneBrush != null) { sceneBrush.Visual = null; sceneBrush = null; }
             var closing = layer; layer = null;
             if (closing != null)
             {

@@ -96,14 +96,14 @@ try {
     Copy-Item -LiteralPath (Join-Path $projectRoot 'assets\dragon-eye-motion.png') -Destination $atlasFolder
     $config.SelectSingleNode('/launcher/startupTimeoutSeconds').InnerText = '14'
     $config.Save((Join-Path $runRoot 'launcher.config.xml'))
-    $tailObserver = Start-Owned $launcher '--observe --startup-test'
+    $tailObserver = Start-Owned $launcher '--observe --startup-test --media-fixture'
     $tailExited = $tailObserver.WaitForExit(20000)
     $tailLog = Get-Content -LiteralPath (Join-Path $runRoot 'output\startup-timing.log') -Raw
     Check 'video-once-tail-no-activation' ($tailExited -and $tailObserver.ExitCode -eq 2 -and $tailLog -match 'animation_tail' -and $tailLog -notmatch 'animation_loop|activation_requested' -and -not (Test-Path -LiteralPath $marker)) ([ordered]@{exitCode=[int]$tailObserver.ExitCode;tailObserved=[bool]($tailLog -match 'animation_tail');loopOrActivationObserved=[bool]($tailLog -match 'animation_loop|activation_requested');logFile=(Join-Path $runRoot 'output\startup-timing.log')})
     $config.SelectSingleNode('/launcher/startupTimeoutSeconds').InnerText = '3'
     $config.Save((Join-Path $runRoot 'launcher.config.xml'))
     $observer = Start-Owned $launcher '--observe --startup-test'
-    Check 'observe-timeout-no-activation' ($observer.WaitForExit(7000) -and $observer.ExitCode -eq 2 -and -not (Test-Path -LiteralPath $marker) -and (Get-Content -LiteralPath (Join-Path $runRoot 'output\startup-timing.log') -Raw) -notmatch 'activation_requested') 'Target executable configured but never started by passive mode.'
+    Check 'observe-timeout-no-activation' ($observer.WaitForExit(7000) -and $observer.ExitCode -eq 2 -and -not (Test-Path -LiteralPath $marker) -and (Get-Content -LiteralPath (Join-Path $runRoot 'output\startup-timing.log') -Raw) -notmatch 'activation_requested|overlay_shown|animation_started|sound_started') 'Target executable configured but never started by passive mode.'
     $config.SelectSingleNode('/launcher/startupTimeoutSeconds').InnerText = '15'
     $config.Save((Join-Path $runRoot 'launcher.config.xml'))
     $script:watcher = Start-Owned $watchExe

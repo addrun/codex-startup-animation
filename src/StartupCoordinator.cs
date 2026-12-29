@@ -36,9 +36,12 @@ namespace DragonLauncher
         private double windowSince = -1;
         private double probeUpdated = -1;
         private bool pageReadyDeferred;
+        private volatile bool waitingForWindow;
+        private int showPending;
 
-        public StartupCoordinator(Application app, Settings config, string root, bool quietErrors, bool observeOnly)
+        public StartupCoordinator(Application app, Settings config, string root, bool quietErrors, bool observeOnly, bool synchronize)
         {
+            waitingForWindow = synchronize;
             application = app; settings = config; quiet = quietErrors; observe = observeOnly;
             geometry = new StartupGeometry(root);
             pageProbe = new PageReadinessClient(root);
@@ -109,6 +112,25 @@ namespace DragonLauncher
             finally { lock (gate) { activationFinished = true; } }
         }
 
+        private void QueueShow(IntPtr candidate, string path, string appId)
+        {
+            if (Interlocked.Exchange(ref showPending, 1) != 0) return;
+            application.Dispatcher.BeginInvoke(DispatcherPriority.Send, new Action(delegate {
+                try
+                {
+                    if (finished || dismissed || overlayClosed || overlay == null || !waitingForWindow ||
+                        clock.Elapsed.TotalSeconds >= settings.StartupTimeout) return;
+                    // Revalidate after dispatch: a transient or minimized HWND must not expose the intro.
+                    if (Array.IndexOf(WindowProbe.List(path, appId, false), candidate) < 0) return;
+                    waitingForWindow = false;
+                    Record("target_visible", "visible desktop window; showing synchronized overlay");
+                    overlay.Show();
+                    Record("overlay_shown", "native show completed");
+                }
+                finally { Interlocked.Exchange(ref showPending, 0); }
+            }));
+        }
+
         private void Probe()
         {
             IntPtr previous = IntPtr.Zero;
@@ -121,7 +143,8 @@ namespace DragonLauncher
             {
                 string path;
                 lock (gate) { path = targetPath; }
-                var windows = WindowProbe.List(path, string.IsNullOrWhiteSpace(settings.Exe) ? settings.AppId : null, false);
+                string appId = string.IsNullOrWhiteSpace(settings.Exe) ? settings.AppId : null;
+                var windows = WindowProbe.List(path, appId, false);
                 IntPtr found = IntPtr.Zero;
                 foreach (var candidate in windows)
                 {
@@ -130,6 +153,8 @@ namespace DragonLauncher
                     if (!WindowProbe.IsReady(candidate)) continue;
                     if (geometry.AlignTarget(candidate)) { found = candidate; break; }
                 }
+                if (waitingForWindow && windows.Length != 0)
+                    QueueShow(found != IntPtr.Zero ? found : windows[0], path, appId);
                 if (found != IntPtr.Zero && found != observed)
                 {
                     observed = found;
@@ -157,7 +182,7 @@ namespace DragonLauncher
                 previousContentReady = contentReady;
                 previous = found;
                 lock (gate) { readyWindow = found; windowSince = since; probeUpdated = now; }
-                Thread.Sleep(settings.RequirePageContent ? 150 : 100);
+                Thread.Sleep(waitingForWindow ? 20 : settings.RequirePageContent ? 150 : 100);
             }
         }
 
@@ -186,7 +211,7 @@ namespace DragonLauncher
             }
             var currentPresentation = overlay as IStartupPresentation;
             bool introComplete = currentPresentation == null || currentPresentation.IntroComplete;
-            if (window != IntPtr.Zero && since >= 0 && updated >= 0 && clock.Elapsed.TotalSeconds - updated < 0.45 &&
+            if (!waitingForWindow && window != IntPtr.Zero && since >= 0 && updated >= 0 && clock.Elapsed.TotalSeconds - updated < 0.45 &&
                 clock.Elapsed.TotalSeconds - since >= settings.WindowReadyDelay && WindowProbe.IsReady(window))
             {
                 if (!introComplete)
@@ -221,7 +246,6 @@ namespace DragonLauncher
             // Close releases MediaElement and rendering callbacks. Explicit shutdown keeps
             // the dispatcher alive for an already issued activation request if necessary.
             if (overlay != null && !overlayClosed) overlay.Close();
-            if (readyWindow != IntPtr.Zero) geometry.CaptureNormal(readyWindow);
         }
 
         private void Complete(string reason, int exitCode)
@@ -229,7 +253,8 @@ namespace DragonLauncher
             if (finished) return;
             finished = true; stopProbe = true;
             timer.Stop(); timer.Tick -= OnTick;
-            pageProbe.Dispose();
+            // Process cleanup can block for hundreds of milliseconds. Do it off the fade dispatcher.
+            ThreadPool.QueueUserWorkItem(delegate { pageProbe.Dispose(); });
             if (overlay != null && !overlayClosed) overlay.Close();
             if (readyWindow != IntPtr.Zero) geometry.CaptureNormal(readyWindow);
             Record("completed", reason + "; exit=" + exitCode);
@@ -294,6 +319,7 @@ namespace DragonLauncher
         [DllImport("user32.dll")] private static extern bool EnumWindows(EnumWindowsCallback callback, IntPtr parameter);
         [DllImport("user32.dll")] private static extern bool IsWindowVisible(IntPtr window);
         [DllImport("user32.dll")] private static extern bool IsIconic(IntPtr window);
+        [DllImport("user32.dll")] private static extern IntPtr MonitorFromWindow(IntPtr window, uint flags);
         [DllImport("user32.dll")] private static extern IntPtr GetWindow(IntPtr window, uint command);
         [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr window, out uint pid);
         [DllImport("user32.dll")] private static extern bool GetClientRect(IntPtr window, out Rect rectangle);
@@ -332,6 +358,7 @@ namespace DragonLauncher
                 if (!minimized && (!GetClientRect(window, out client) || client.Right - client.Left < 300 || client.Bottom - client.Top < 200)) return true;
                 int cloaked;
                 if (!minimized && DwmGetWindowAttribute(window, 14, out cloaked, sizeof(int)) == 0 && cloaked != 0) return true;
+                if (!includeMinimized && MonitorFromWindow(window, 0) == IntPtr.Zero) return true;
                 uint pid; GetWindowThreadProcessId(window, out pid);
                 if (Matches(pid, 0, executablePath, appId)) matches.Add(window);
                 return true;

@@ -32,6 +32,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\tests\run-lifetime-regress
 
 `run-watcher-lifecycle.ps1` 用不含媒体的假观察器检查托盘隐藏/恢复、原生窗口销毁/重建、已有隐藏进程基线、子进程、临时激活与完全退出后快速重开。可用 `-WatcherPath <待测EXE>` 指向隔离构建；它不播放声音或读取真实 Codex。完整媒体和淡出仍由 `run-watcher-integration.ps1` 分别验证。
 
+测试脚本中的 `--observe --media-fixture` 仅用于没有目标窗口的隔离媒体检查，不验证窗口同步。使用 `run-intro-fade.ps1 -Cases late` 验证延迟窗口出现前没有可见开屏，使用 `run-watcher-integration.ps1` 验证正常监视流程和无窗口超时。
+
 **以下补充测试会播放正式音效一次：**
 
 ```powershell

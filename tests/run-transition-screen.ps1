@@ -66,7 +66,7 @@ function Read-Events {
     return $events.ToArray()
 }
 
-$process = Start-Process -FilePath $copy -ArgumentList '--observe --startup-test' -WorkingDirectory $runRoot -WindowStyle Hidden -PassThru
+$process = Start-Process -FilePath $copy -ArgumentList '--observe --startup-test --media-fixture' -WorkingDirectory $runRoot -WindowStyle Hidden -PassThru
 $burst = $null
 $failure = ''
 $startupUtc = $null
@@ -129,7 +129,7 @@ $report = [ordered]@{
     completedUtc=[DateTime]::UtcNow.ToString('o'); root=$runRoot;
     launcherPath=$LauncherPath; launcherSha256=(Get-FileHash -LiteralPath $LauncherPath -Algorithm SHA256).Hash;
     videoSha256=(Get-FileHash -LiteralPath (Join-Path $projectRoot 'output\gpt-dragon-cinematic-2k-60fps.mp4') -Algorithm SHA256).Hash;
-    processId=$process.Id; passiveArguments='--observe --startup-test'; legacyBaseline=[bool]$LegacyBaseline;
+    processId=$process.Id; passiveArguments='--observe --startup-test --media-fixture'; legacyBaseline=[bool]$LegacyBaseline;
     failure=$failure; startupUtc=if ($startupUtc) { $startupUtc.ToString('o') } else { '' };
     clockSource=$clockSource; requestedFps=$SampleFps;
     captureMethod='DwmFlush and owned screen ROI, Z order plus 25 ownership points before/after each capture, in-memory burst then PNG writes';

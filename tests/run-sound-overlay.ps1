@@ -267,7 +267,7 @@ function Finish-SoundScenario {
 try {
     if ($Cases -contains 'close') {
     $scenario = New-SoundScenario 'reentrant-window-close'
-    $overlay = Start-OwnedSoundProcess $scenario.Launcher '--observe' $scenario.Folder
+    $overlay = Start-OwnedSoundProcess $scenario.Launcher '--observe --media-fixture' $scenario.Folder
     Require-SoundStarted $scenario $overlay
     $closeEvidence = Send-OwnedClose $overlay -Twice
     Finish-SoundScenario $scenario $overlay 'dismissed' 0 $true $closeEvidence
@@ -276,9 +276,9 @@ try {
     if ($Cases -contains 'ready') {
     $scenario = New-SoundScenario 'page-ready-close-with-audio' -PageTarget
     $overlay = Start-OwnedSoundProcess $scenario.Launcher '--observe' $scenario.Folder
-    Require-SoundStarted $scenario $overlay
     $targetArguments = '--window-delay-ms 20 --ready-delay-ms 250 --lifetime-ms 20000 --marker "' + $scenario.Marker + '"'
     $target = Start-OwnedSoundProcess $scenario.Target $targetArguments $scenario.Folder
+    Require-SoundStarted $scenario $overlay
     if (-not (Wait-SoundCondition { $overlay.HasExited } 12500)) { throw 'Complete intro and ready fade did not finish the passive overlay.' }
     $pageEvents = @(Read-SoundEvents $scenario | Where-Object { $_.event -in @('window_observed','page_state','overlay_dismissed') })
     Finish-SoundScenario $scenario $overlay 'window_ready' 0 $false $pageEvents 14
@@ -287,7 +287,7 @@ try {
 
     if ($Cases -contains 'timeout') {
     $scenario = New-SoundScenario 'timeout-close-with-audio' -Timeout 2
-    $overlay = Start-OwnedSoundProcess $scenario.Launcher '--observe' $scenario.Folder
+    $overlay = Start-OwnedSoundProcess $scenario.Launcher '--observe --media-fixture' $scenario.Folder
     Require-SoundStarted $scenario $overlay
     if (-not (Wait-SoundCondition { $overlay.HasExited } 5000)) { throw 'Timeout did not finish the passive overlay.' }
     Finish-SoundScenario $scenario $overlay 'window_timeout' 2 $true $null 3
@@ -295,7 +295,7 @@ try {
 
     if ($Cases -contains 'tail') {
     $scenario = New-SoundScenario 'waiting-tail-natural-sound-end' -Timeout 16
-    $overlay = Start-OwnedSoundProcess $scenario.Launcher '--observe' $scenario.Folder
+    $overlay = Start-OwnedSoundProcess $scenario.Launcher '--observe --media-fixture' $scenario.Folder
     Require-SoundStarted $scenario $overlay
     if (-not (Wait-SoundCondition { $overlay.HasExited -or @(Read-SoundEvents $scenario | Where-Object event -eq 'animation_tail').Count -eq 1 } 11500) -or $overlay.HasExited) {
         throw 'Passive overlay did not enter its waiting tail.'
@@ -312,7 +312,7 @@ try {
 
     if ($Cases -contains 'escape') {
     $scenario = New-SoundScenario 'escape-close-with-audio'
-    $overlay = Start-OwnedSoundProcess $scenario.Launcher '--observe' $scenario.Folder
+    $overlay = Start-OwnedSoundProcess $scenario.Launcher '--observe --media-fixture' $scenario.Folder
     Require-SoundStarted $scenario $overlay
     $escapeEvidence = Send-OwnedEscape $overlay
     Finish-SoundScenario $scenario $overlay 'dismissed' 0 $true $escapeEvidence
@@ -320,7 +320,7 @@ try {
 
     if ($Cases -contains 'tail-close') {
     $scenario = New-SoundScenario 'waiting-tail-close-with-audio' -Timeout 16
-    $overlay = Start-OwnedSoundProcess $scenario.Launcher '--observe' $scenario.Folder
+    $overlay = Start-OwnedSoundProcess $scenario.Launcher '--observe --media-fixture' $scenario.Folder
     Require-SoundStarted $scenario $overlay
     if (-not (Wait-SoundCondition { $overlay.HasExited -or @(Read-SoundEvents $scenario | Where-Object event -eq 'tail_handoff_started').Count -eq 1 } 11500) -or $overlay.HasExited) {
         throw 'Passive overlay did not reach the waiting-tail handoff.'

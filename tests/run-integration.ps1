@@ -111,8 +111,11 @@ function Stop-FakeTarget {
     foreach ($targetPidText in $targetPids) {
         $targetProcess = Get-Process -Id ([int]$targetPidText) -ErrorAction SilentlyContinue
         if ($targetProcess -and ([IO.Path]::GetFullPath($targetProcess.Path) -eq $Scenario.Target)) {
-            # Kill only the fake target created in this exact isolated scenario.
-            $targetProcess.Kill(); $targetProcess.WaitForExit()
+            # A delayed startup can finish right at the fixture's own exit deadline.
+            if ($targetProcess.WaitForExit(150)) { continue }
+            try { $targetProcess.Kill() }
+            catch { if (-not $targetProcess.WaitForExit(1500)) { throw } }
+            if (-not $targetProcess.WaitForExit(3000)) { throw 'Fixture cleanup timed out.' }
         }
     }
 }

@@ -30,17 +30,16 @@ namespace DragonLauncher
         private readonly Stopwatch playbackClock = new Stopwatch();
         private WaitingTail tail;
         private Grid tailSurface;
-        private Image firstTailFrame;
         private StartupSound sound;
         private readonly Stopwatch transitionClock = new Stopwatch();
         private readonly Stopwatch tailAudioClock = new Stopwatch();
         private ReadyExitTransition exitTransition;
         private bool introRecorded, tailRunning, readyClose, closeAfterVisualFade;
         private volatile bool preparationCancelled;
-        private bool preparing, preparationFailed, handoffStarted, videoReleased, finishingTail;
+        private bool preparing, preparationFailed, handoffStarted, videoReleased, primed, decoderReady;
         private bool closeFading, closeAfterFade;
         private bool previewWaitingSound;
-        private int opaqueFrames, liveFrames;
+        private int opaqueFrames;
         private double handoffPosition;
         private bool done, cleaned, opened, waitingTail, mediaStopped, hasRendered;
         private double duration, lastPosition, lastProgress, previewSoundDeadline;
@@ -142,7 +141,7 @@ namespace DragonLauncher
                 Background = new SolidColorBrush(Color.FromRgb(9, 18, 24)),
                 Child = new TextBlock
                 {
-                    Text = onlyPreview ? "动画预览 · Esc 关闭" : "Codex 正在启动 · 窗口出现后自动进入 · Esc 跳过动画",
+                    Text = onlyPreview ? "动画预览 · Esc 关闭" : "Codex 正在启动 · 页面就绪后自动进入 · Esc 跳过动画",
                     Foreground = new SolidColorBrush(Color.FromRgb(153, 201, 209)),
                     FontSize = 13 * scale,
                     VerticalAlignment = VerticalAlignment.Center,
@@ -165,6 +164,21 @@ namespace DragonLauncher
             IsVisibleChanged += OnVisibilityChanged;
         }
 
+        public void Prime()
+        {
+            // Manual playback keeps both clocks at zero until the target is visible.
+            try
+            {
+                player.ScrubbingEnabled = true;
+                player.Source = new Uri(filmPath, UriKind.Absolute);
+                player.Pause();
+                primed = true;
+                surface.Measure(new Size(Width, Height));
+                surface.Arrange(new Rect(0, 0, Width, Height));
+            }
+            catch { primed = false; }
+        }
+
         private void OnContentRendered(object sender, EventArgs e)
         {
             ContentRendered -= OnContentRendered;
@@ -177,16 +191,24 @@ namespace DragonLauncher
             if (!preview) CompositionTarget.Rendering += OnFrame;
             try
             {
-                player.Source = new Uri(filmPath, UriKind.Absolute);
+                if (!primed) player.Source = new Uri(filmPath, UriKind.Absolute);
                 player.Play();
                 if (startup != null) startup.Record("animation_started", "native video playback requested");
+                if (decoderReady) BeginPlayback();
             }
             catch (Exception error) { Fail("启动动画无法播放。", error); }
         }
 
         private void OnMediaOpened(object sender, RoutedEventArgs e)
         {
-            if (done) return;
+            decoderReady = true;
+            if (hasRendered) BeginPlayback();
+            else Record("decoder_primed", "paused; no audio or playback clock");
+        }
+
+        private void BeginPlayback()
+        {
+            if (done || opened) return;
             opened = true;
             if (player.NaturalDuration.HasTimeSpan)
                 duration = player.NaturalDuration.TimeSpan.TotalSeconds;
@@ -252,6 +274,8 @@ namespace DragonLauncher
             if (done || preview || !opened) return;
             if (waitingTail) { AdvanceTailHandoff(); return; }
             double position = player.Position.TotalSeconds;
+            if (tail != null && !handoffStarted && position >= TailStartSeconds() - 0.080)
+                StartTailHandoff(position);
             if (position >= TailStartSeconds()) BeginWaitingTail(position);
         }
 
@@ -315,7 +339,7 @@ namespace DragonLauncher
             try { player.Pause(); }
             catch { }
             if (sound != null) sound.ContinueAfterVideo(videoPosition, duration);
-            if (tail != null) StartTailHandoff();
+            if (tail != null) StartTailHandoff(videoPosition);
             else if (preparationFailed) HoldVideoFallback("preparation failed");
             // Keep the decoded frame when preparation is still in flight.
             // The worker's dispatcher callback starts the handoff when ready.
@@ -362,11 +386,9 @@ namespace DragonLauncher
             try
             {
                 tail = new WaitingTail(rootPath, settings, reducedMotion, hold, true, assets);
-                firstTailFrame = new Image { Source = assets.FirstFrame, Stretch = Stretch.Uniform, IsHitTestVisible = false };
-                tailSurface = new Grid { Opacity = 0, IsHitTestVisible = false };
+                tailSurface = new Grid { Opacity = 0, Background = Brushes.Black, IsHitTestVisible = false };
                 tailSurface.Children.Add(tail.Element);
-                tailSurface.Children.Add(firstTailFrame);
-                // The prepared, opaque frame sits above the video. Controls
+                // Crossfade directly to the live scene. Controls
                 // retain their existing order and remain usable while loading.
                 surface.Children.Insert(1, tailSurface);
                 tailSurface.Measure(new Size(surface.ActualWidth, surface.ActualHeight));
@@ -375,8 +397,8 @@ namespace DragonLauncher
                 Record("tail_prepared", "prepare_ms=" + preparationMs.ToString("F3", System.Globalization.CultureInfo.InvariantCulture) +
                     "; mount_ms=" + mount.Elapsed.TotalMilliseconds.ToString("F3", System.Globalization.CultureInfo.InvariantCulture) +
                     "; video position=" + player.Position.TotalSeconds.ToString("F3", System.Globalization.CultureInfo.InvariantCulture));
-                Record("tail_layout_ready", "opaque prepared image mounted; video still playing");
-                if (waitingTail) StartTailHandoff();
+                Record("tail_layout_ready", "live scene mounted over video");
+                if (waitingTail) StartTailHandoff(handoffPosition);
             }
             catch (Exception error)
             {
@@ -387,14 +409,15 @@ namespace DragonLauncher
             }
         }
 
-        private void StartTailHandoff()
+        private void StartTailHandoff(double position)
         {
             if (handoffStarted || tail == null || done) return;
             handoffStarted = true;
             transitionClock.Restart();
+            tail.Start();
             tailSurface.BeginAnimation(UIElement.OpacityProperty,
-                new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(120)));
-            Record("tail_handoff_started", "video position=" + handoffPosition.ToString("F3", System.Globalization.CultureInfo.InvariantCulture));
+                new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(80)));
+            Record("tail_handoff_started", "live motion; video position=" + position.ToString("F3", System.Globalization.CultureInfo.InvariantCulture));
         }
 
         private void AdvanceTailHandoff()
@@ -402,25 +425,14 @@ namespace DragonLauncher
             if (!handoffStarted || tailSurface == null) return;
             if (!videoReleased)
             {
-                if (transitionClock.Elapsed.TotalMilliseconds < 140 || tailSurface.Opacity < 0.999) return;
+                if (tailSurface.Opacity < 0.999) return;
                 if (++opaqueFrames < 2) return;
                 Record("tail_revealed", "video position=" + handoffPosition.ToString("F3", System.Globalization.CultureInfo.InvariantCulture) +
                     "; handoff_ms=" + transitionClock.Elapsed.TotalMilliseconds.ToString("F3", System.Globalization.CultureInfo.InvariantCulture) +
-                    "; opaque prepared frame across two composition ticks");
+                    "; live scene opaque across two composition ticks");
                 videoReleased = true;
                 player.Visibility = Visibility.Collapsed;
-                ReleaseMedia();
-                return;
-            }
-            if (finishingTail || ++liveFrames < 2) return;
-            finishingTail = true;
-            var reveal = new DoubleAnimation(1, 0, TimeSpan.FromMilliseconds(60));
-            reveal.Completed += delegate {
-                if (done || tail == null) return;
-                tailSurface.Children.Remove(firstTailFrame);
-                firstTailFrame.Source = null;
-                firstTailFrame = null;
-                tail.Start();
+                Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(delegate { if (!done) ReleaseMedia(); }));
                 tailRunning = true;
                 CompositionTarget.Rendering -= OnFrame;
                 transitionClock.Stop();
@@ -428,8 +440,7 @@ namespace DragonLauncher
                     "s; video position=" + handoffPosition.ToString("F3", System.Globalization.CultureInfo.InvariantCulture) +
                     "s; handoff_ms=" + transitionClock.Elapsed.TotalMilliseconds.ToString("F3", System.Globalization.CultureInfo.InvariantCulture) +
                     "; blink, hair and title lights=" + (reducedMotion ? "static" : "enabled"));
-            };
-            firstTailFrame.BeginAnimation(UIElement.OpacityProperty, reveal);
+            }
         }
 
         private void HoldVideoFallback(string reason)
@@ -460,12 +471,6 @@ namespace DragonLauncher
                 tailSurface.Children.Clear();
                 tailSurface = null;
             }
-            if (firstTailFrame != null)
-            {
-                firstTailFrame.BeginAnimation(UIElement.OpacityProperty, null);
-                firstTailFrame.Source = null;
-                firstTailFrame = null;
-            }
             if (tail != null) { tail.Dispose(); tail = null; }
         }
 
@@ -478,7 +483,6 @@ namespace DragonLauncher
                 {
                     done = true;
                     QuiescePlayback();
-                    if (tail != null) tail.Stop();
                     if (sound != null && sound.IsPlaying) sound.FadeOut();
                     exitTransition = new ReadyExitTransition(this, surface, settings.ReadyFadeDuration, Record,
                         delegate { closeAfterVisualFade = true; closeAfterFade = true; Close(); });

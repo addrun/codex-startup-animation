@@ -253,6 +253,8 @@ namespace DragonLauncher
                     return PageReadiness.VerifyImage(args[1], args[2]);
                 }
                 bool observe = Array.IndexOf(args, "--observe") >= 0;
+                // Isolated media tests have no desktop target by design.
+                bool fixture = observe && Array.IndexOf(args, "--media-fixture") >= 0;
                 bool tailTest = Array.IndexOf(args, "--tail-test") >= 0;
                 bool waitingPreview = Array.IndexOf(args, "--waiting-preview") >= 0;
                 bool previewTest = Array.IndexOf(args, "--preview-test") >= 0;
@@ -337,7 +339,7 @@ namespace DragonLauncher
                         if (!preview)
                         {
                             app.ShutdownMode = ShutdownMode.OnExplicitShutdown;
-                            startup = new StartupCoordinator(app, config, root, startupTest || observe, observe);
+                            startup = new StartupCoordinator(app, config, root, startupTest || observe, observe, !fixture);
                             startup.Start();
                         }
                         string film = Path.GetFullPath(Path.Combine(root, config.VideoFile));
@@ -369,6 +371,13 @@ namespace DragonLauncher
                         }
                         if (startupTest) window.ShowInTaskbar = true;
                         if (startup != null) startup.Attach(window);
+                        if (startup != null && !fixture)
+                        {
+                            new System.Windows.Interop.WindowInteropHelper(window).EnsureHandle();
+                            var filmWindow = window as FilmSplash;
+                            if (filmWindow != null) filmWindow.Prime();
+                            return app.Run();
+                        }
                         int exitCode = app.Run(window);
                         if (previewTest && !((FilmSplash)window).PlaybackSucceeded) return 1;
                         return exitCode;
