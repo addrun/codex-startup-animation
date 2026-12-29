@@ -36,7 +36,6 @@ public static class RenderWaitingPreview
     private static void RenderStill(string root, Settings settings, string folder, bool detail)
     {
         var scene = new Scene(root, settings, false, detail);
-        scene.Launching = true;
         scene.SetTime(settings.TailHoldTime);
         scene.EyeOpennessOverride = 1;
         scene.SetWaitingEffectsTime(0);
@@ -56,19 +55,20 @@ public static class RenderWaitingPreview
 
         if (detail)
         {
-            var timings = new double[120];
+            var timings = new double[300];
             for (int i = 0; i < timings.Length; i++)
             {
                 var clock = Stopwatch.StartNew();
-                scene.SetWaitingEffectsTime(i / 30.0);
+                double time = i / 60.0;
+                scene.SetWaitingEffectsTime(time, openness: WaitingTail.Openness(time, settings, false));
                 clock.Stop(); timings[i] = clock.Elapsed.TotalMilliseconds;
             }
             Array.Sort(timings);
             double total = 0; foreach (double time in timings) total += time;
             File.WriteAllText(Path.Combine(folder, "cpu-update-timing.txt"), String.Format(CultureInfo.InvariantCulture,
-                "Offscreen waiting-effect CPU update, 120 samples at 30 Hz: mean={0:F3} ms; p95={1:F3} ms; max={2:F3} ms. " +
+                "Offscreen waiting-effect CPU update, 300 samples at 60 Hz including one blink: mean={0:F3} ms; p95={1:F3} ms; max={2:F3} ms. " +
                 "Excludes GPU presentation and does not prove interactive frame rate. No app activation.\n",
-                total / timings.Length, timings[113], timings[timings.Length - 1]));
+                total / timings.Length, timings[284], timings[timings.Length - 1]));
         }
         scene.ReleaseWaitingEffects();
     }

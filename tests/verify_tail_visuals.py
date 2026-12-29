@@ -1,4 +1,4 @@
-"""Check owned on-screen tail samples for visible sway, fixed anchors and seams.
+"""Check owned on-screen tail samples for layered motion, fixed lettering and seams.
 
 Uses Pillow and NumPy only in development. Captures come from
 run-tail-screen.ps1; it never captures another application's content.
@@ -44,11 +44,11 @@ def edge_position(image, design_y, minimum_x, inset):
     scale, offset_x, offset_y = viewport(image, inset)
     y = round(design_y * scale + offset_y)
     x0 = round(minimum_x * scale + offset_x)
-    x1 = round(975 * scale + offset_x)
+    x1 = round(820 * scale + offset_x)
     # Bright hair against the dark background. Average five rows to keep
     # single-pixel scan lines from changing the measured silhouette.
     values = image[y - 2:y + 3, x0:x1].mean(axis=(0, 2))
-    points = np.flatnonzero(values > 75)
+    points = np.flatnonzero(values > 94)
     if not len(points):
         raise ValueError("Outer hair silhouette was not found")
     return float((points[0] + x0 - offset_x) / scale)
@@ -71,15 +71,35 @@ def seam_score(image, inset=0):
             "width": image.shape[1], "worst": worst, "columns": results}
 
 
+def offset(first, sample, rect, inset):
+    """Track one landmark by matching a small, textured patch in design units."""
+    scale, x0, y0 = viewport(first, inset)
+    x, y, width, height = rect
+    x, y = round(x * scale + x0), round(y * scale + y0)
+    width, height = round(width * scale), round(height * scale)
+    stride = max(1, round(2 * scale))
+    ref = first[y:y+height:stride, x:x+width:stride, 1].astype(np.float32)
+    search = round(10 * scale)
+    best = (float("inf"), 0, 0)
+    for dy in range(-search, search + 1):
+        for dx in range(-search, search + 1):
+            patch = sample[y+dy:y+dy+height:stride, x+dx:x+dx+width:stride, 1]
+            score = float(np.abs(patch - ref).mean())
+            best = min(best, (score, dx, dy))
+    return [best[1] / scale, best[2] / scale]
+
+
 def verify_screen(scenario, inset):
     records = scenario["captured"]
     images = [read_image(Path(record["path"])) for record in records]
     if len(images) < 4 or any(image.shape != images[0].shape for image in images):
         raise ValueError("Need at least four equal-size on-screen samples")
-    hair_regions = {"upperHair": (515, 162, 410, 245), "lowerHair": (510, 623, 442, 32)}
-    fixed_regions = {"innerHair": (1000, 140, 95, 140), "ear": (665, 424, 305, 180),
-                     "horn": (615, 0, 175, 148), "cheek": (1150, 505, 115, 130),
-                     "header": (25, 18, 520, 154)}
+    hair_regions = {"upperHair": (501, 311, 139, 152), "lowerHair": (489, 586, 243, 94),
+                    "forelock": (868, 168, 98, 135), "sideLock": (719, 312, 78, 143),
+                    "breathing": (943, 388, 103, 95)}
+    # Freeze the camera, background and interface. The ear and face now
+    # deliberately follow a breathing cycle and are measured separately.
+    fixed_regions = {"header": (28, 25, 403, 143), "sky": (27, 529, 364, 66)}
     motion = {}
     for name, rectangle in hair_regions.items():
         samples = [crop(image, rectangle, inset) for image in images]
@@ -91,20 +111,34 @@ def verify_screen(scenario, inset):
         samples = [crop(image, rectangle, inset) for image in images]
         changes = [different_pixels(samples[0], sample) for sample in samples[1:]]
         anchors[name] = {"passed": not any(changes), "changedPixelsFromFirst": changes}
+    title = [crop(image, (79, 251, 399, 117), inset).mean(axis=2) > 138 for image in images]
+    layout_changes = [int(np.count_nonzero(frame != title[0])) for frame in title[1:]]
+    lettering = {"passed": all(n < title[0].size * 0.01 for n in layout_changes),
+                 "maskChangedPixels": layout_changes}
+    landmarks = {}
+    for name, rect in {"horn": (557, 40, 118, 102), "noseAndSmile": (945, 392, 102, 93),
+                       "forelock": (858, 213, 87, 99)}.items():
+        positions = [offset(images[0], image, rect, inset) for image in images]
+        movement = np.ptp(positions, axis=0)
+        landmarks[name] = {"positions": positions, "excursion": movement.tolist(),
+                           "passed": bool(0.5 <= max(movement) <= (12 if name == "forelock" else 8))}
+    local_sway = np.array(landmarks["forelock"]["positions"]) - np.array(landmarks["noseAndSmile"]["positions"])
+    landmarks["independentHair"] = {"passed": bool(np.ptp(local_sway[:, 0]) >= 1.0),
+                                     "relativeMotionX": float(np.ptp(local_sway[:, 0]))}
     excursions = {}
     scale, _, _ = viewport(images[0], inset)
-    for name, y, minimum_x, required in [("upperHair", 360, 565, 8), ("lowerHair", 640, 480, 3)]:
+    for name, y, minimum_x, required in [("upperHair", 427, 492, 8), ("lowerHair", 669, 460, 6)]:
         positions = [edge_position(image, y, minimum_x, inset) for image in images]
         distance = max(positions) - min(positions)
         excursions[name] = {"passed": distance >= required, "positionsDesignPixels": positions,
                             "excursionDesignPixels": distance, "excursionScreenPixels": distance * scale}
     seams = [seam_score(image, inset) for image in images]
-    passed = all(record["windowOwnedVisible"] for record in records) and scenario["activationRequests"] == 0 and \
+    passed = lettering["passed"] and all(item["passed"] for item in landmarks.values()) and all(record["windowOwnedVisible"] for record in records) and scenario["activationRequests"] == 0 and \
         scenario["filmTailConfirmed"] and all(value["passed"] for value in motion.values()) and \
         all(value["passed"] for value in anchors.values()) and all(value["passed"] for value in excursions.values()) and \
         all(value["passed"] for value in seams)
     return {"mode": scenario["mode"], "passed": passed, "visibleMotion": motion, "fixedAnchors": anchors,
-            "silhouetteExcursions": excursions, "seams": seams, "activationRequests": scenario["activationRequests"]}
+            "landmarks": landmarks, "titleLayout": lettering, "silhouetteExcursions": excursions, "seams": seams, "activationRequests": scenario["activationRequests"]}
 
 
 def main():

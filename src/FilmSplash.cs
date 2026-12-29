@@ -121,33 +121,19 @@ namespace DragonLauncher
                 Content = "×",
                 FontFamily = new FontFamily("Segoe UI"),
                 FontSize = 24 * scale,
-                Foreground = new SolidColorBrush(Color.FromRgb(153, 201, 209)),
-                Background = Brushes.Transparent,
+                Foreground = new SolidColorBrush(Color.FromRgb(237, 249, 253)),
+                Background = new SolidColorBrush(Color.FromArgb(108, 5, 17, 31)),
                 BorderThickness = new Thickness(0),
-                Width = 48 * scale,
-                Height = 48 * scale,
-                Margin = new Thickness(0, 10 * scale, 14 * scale, 0),
+                Width = 35 * scale,
+                Height = 35 * scale,
+                Margin = new Thickness(0, 18 * scale, 21 * scale, 0),
                 HorizontalAlignment = HorizontalAlignment.Right,
                 VerticalAlignment = VerticalAlignment.Top,
                 ToolTip = onlyPreview ? "关闭预览" : "关闭动画（Codex 继续启动）",
                 Focusable = false
             };
             surface.Children.Add(cancel);
-            // Cover the old baked-in skip hint/progress with the current startup controls.
-            surface.Children.Add(new Border
-            {
-                Height = 50 * scale,
-                VerticalAlignment = VerticalAlignment.Bottom,
-                Background = new SolidColorBrush(Color.FromRgb(9, 18, 24)),
-                Child = new TextBlock
-                {
-                    Text = onlyPreview ? "动画预览 · Esc 关闭" : "Codex 正在启动 · 页面就绪后自动进入 · Esc 跳过动画",
-                    Foreground = new SolidColorBrush(Color.FromRgb(153, 201, 209)),
-                    FontSize = 13 * scale,
-                    VerticalAlignment = VerticalAlignment.Center,
-                    HorizontalAlignment = HorizontalAlignment.Center
-                }
-            });
+            surface.Children.Add(SkipHint(onlyPreview, scale));
             Content = surface;
 
             watchdog = new DispatcherTimer(DispatcherPriority.Background);
@@ -321,6 +307,31 @@ namespace DragonLauncher
                 return;
             }
             LaunchClose();
+        }
+
+        // UI belongs to the live surface, including during the video-to-tail
+        // blend. The exported movie contains neither controls nor a status bar.
+        internal static FrameworkElement SkipHint(bool preview, double scale)
+        {
+            var hint = new StackPanel {
+                Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Left,
+                VerticalAlignment = VerticalAlignment.Bottom, IsHitTestVisible = false,
+                Margin = new Thickness(83 * scale, 0, 0, 48 * scale)
+            };
+            var ink = new SolidColorBrush(Color.FromRgb(160, 195, 212));
+            hint.Children.Add(new Border {
+                BorderBrush = new SolidColorBrush(Color.FromArgb(135, 128, 177, 201)),
+                BorderThickness = new Thickness(scale), CornerRadius = new CornerRadius(4 * scale),
+                Padding = new Thickness(6 * scale, scale, 6 * scale, 2 * scale),
+                Child = new TextBlock { Text = "Esc", FontFamily = new FontFamily("Segoe UI"),
+                    FontSize = 12 * scale, Foreground = ink }
+            });
+            hint.Children.Add(new TextBlock {
+                Text = preview ? "关闭预览" : "跳过动画", Foreground = ink,
+                VerticalAlignment = VerticalAlignment.Center, FontSize = 12 * scale,
+                Margin = new Thickness(9 * scale, 0, 0, 0)
+            });
+            return hint;
         }
 
         private double TailStartSeconds()

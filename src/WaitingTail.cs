@@ -9,7 +9,7 @@ using System.Windows.Threading;
 
 namespace DragonLauncher
 {
-    /// <summary>A fixed face and camera with eyelids, outer hair locks and foreground lights.</summary>
+    /// <summary>A settled camera with a live portrait and foreground lights.</summary>
     public sealed class WaitingTail : IDisposable
     {
         private Scene scene;
@@ -17,7 +17,6 @@ namespace DragonLauncher
         private readonly double interval, duration;
         private readonly Stopwatch clock = new Stopwatch();
         private readonly DispatcherTimer frameTimer;
-        private int lastEyeFrame = -1;
         private bool running, disposed;
 
         public FrameworkElement Element { get; private set; }
@@ -38,10 +37,8 @@ namespace DragonLauncher
             frameTimer.Interval = TimeSpan.FromSeconds(1.0 / settings.FrameRate);
             frameTimer.Tick += OnRendering;
             scene = new Scene(root, settings, reduceMotion, preferDetailTextures, true, prepared);
-            scene.Launching = true;
             scene.SetTime(Math.Max(0, Math.Min(settings.Duration, holdTime)));
-            scene.EyeOpennessOverride = 1.0;
-            scene.SetWaitingEffectsTime(0);
+            scene.SetWaitingEffectsTime(0, openness: 1.0);
             Element = new Viewbox
             {
                 Stretch = Stretch.Uniform,
@@ -62,14 +59,7 @@ namespace DragonLauncher
             if (!running || disposed) return;
             double elapsed = clock.Elapsed.TotalSeconds;
             double openness = Openness(elapsed, interval, duration);
-            int frame = (int)Math.Round(openness * 120.0);
-            if (frame != lastEyeFrame)
-            {
-                lastEyeFrame = frame;
-                scene.EyeOpennessOverride = frame / 120.0;
-                scene.InvalidateVisual();
-            }
-            scene.SetWaitingEffectsTime(elapsed);
+            scene.SetWaitingEffectsTime(elapsed, openness: Math.Round(openness * 120) / 120);
         }
 
         public void Stop()
@@ -100,16 +90,33 @@ namespace DragonLauncher
             return value * value * (3 - 2 * value);
         }
 
+        // Keep the first blink at the configured interval. The later gaps
+        // average one interval. The third gap admits one short after-blink.
+        // Timed rather than random so export, playback and tests agree.
+        private static readonly double[] Gaps = { 0.83, 1.21, 0.96, 1.17, 0.79, 1.04 };
         public static double Openness(double elapsed, double interval, double blinkDuration)
         {
-            if (interval <= 0 || blinkDuration <= 0 || blinkDuration >= interval) return 1;
-            if (elapsed < interval) return 1;
-            double phase = (elapsed - interval) % interval;
-            if (phase >= blinkDuration) return 1;
-            // Close gently, then reopen a little more slowly.
-            double closing = blinkDuration * 0.38;
-            if (phase < closing) return 1 - Smooth(phase / closing);
-            return Smooth((phase - closing) / (blinkDuration - closing));
+            if (interval <= 0 || blinkDuration <= 0 || blinkDuration >= interval || elapsed < interval) return 1;
+            double phase = (elapsed - interval) % (interval * Gaps.Length);
+            double variation = Math.Min(1, 3 * (1 - blinkDuration / interval));
+            for (int i = 0; i < Gaps.Length; i++)
+            {
+                double gap = interval * (1 + variation * (Gaps[i] - 1));
+                if (phase < gap)
+                {
+                    if (phase < blinkDuration) return Blink(phase / blinkDuration);
+                    double second = blinkDuration + 0.15;
+                    if (i == 2 && gap > second + blinkDuration && phase > second)
+                        return Blink((phase - second) / (0.78 * blinkDuration));
+                    return 1;
+                }
+                phase -= gap;
+            }
+            return 1;
+        }
+        private static double Blink(double phase)
+        {
+            return phase < 0.38 ? 1 - Smooth(phase / 0.38) : Smooth((phase - 0.38) / 0.62);
         }
 
         public static double Openness(double elapsed, Settings settings, bool reduced)
@@ -142,11 +149,11 @@ namespace DragonLauncher
             int staticChanges = CountDifferentPixels(open, repeatedOpen, out repeatedArea);
             scene.EyeOpennessOverride = 1;
             scene.InvalidateVisual();
-            scene.SetWaitingEffectsTime(1.5, 1.5, 0);
+            scene.SetWaitingEffectsTime(1.5, 1.5, 0, 0);
             scene.UpdateLayout();
             BitmapSource lights = Capture(scene);
             Save(lights, Path.Combine(folder, "waiting-lights-1.png"));
-            scene.SetWaitingEffectsTime(3.0, 3.0, 0);
+            scene.SetWaitingEffectsTime(3.0, 3.0, 0, 0);
             scene.UpdateLayout();
             BitmapSource laterLights = Capture(scene);
             Save(laterLights, Path.Combine(folder, "waiting-lights-2.png"));
@@ -154,7 +161,7 @@ namespace DragonLauncher
             int lightChanges = CountDifferentPixels(open, lights, out lightArea);
             Rect laterLightArea;
             int laterLightChanges = CountDifferentPixels(lights, laterLights, out laterLightArea);
-            var titleArea = new Rect(35, 235, 576, 280);
+            var titleArea = new Rect(9, 216, 547, 287);
             bool foregroundOnly = !lightArea.IsEmpty && !laterLightArea.IsEmpty &&
                 titleArea.Contains(lightArea) && titleArea.Contains(laterLightArea) &&
                 lightChanges < Scene.DesignWidth * Scene.DesignHeight * 0.10;
@@ -162,15 +169,15 @@ namespace DragonLauncher
             // Hold the eyes and lights still so these samples can only differ
             // in the hair. Broad protected regions also catch a moved ear,
             // face, horn, title or status text rather than merely a small diff.
-            scene.SetWaitingEffectsTime(1.5, 0, 1.5);
+            scene.SetWaitingEffectsTime(1.5, 0, 1.5, 0);
             scene.UpdateLayout();
             BitmapSource hair = Capture(scene);
             Save(hair, Path.Combine(folder, "waiting-hair-1.png"));
-            scene.SetWaitingEffectsTime(4.5, 0, 4.5);
+            scene.SetWaitingEffectsTime(4.5, 0, 4.5, 0);
             scene.UpdateLayout();
             BitmapSource laterHair = Capture(scene);
             Save(laterHair, Path.Combine(folder, "waiting-hair-2.png"));
-            scene.SetWaitingEffectsTime(7.5, 0, 7.5);
+            scene.SetWaitingEffectsTime(7.5, 0, 7.5, 0);
             scene.UpdateLayout();
             BitmapSource lastHair = Capture(scene);
             Save(lastHair, Path.Combine(folder, "waiting-hair-3.png"));
@@ -183,23 +190,33 @@ namespace DragonLauncher
             var fixedRegions = new[]
             {
                 earArea,
-                new Rect(allowedHair.Right + 3, 0, Scene.DesignWidth - allowedHair.Right - 3, Scene.DesignHeight),
-                new Rect(25, 18, 520, 154),
-                new Rect(55, 260, 505, 105),
-                new Rect(76, 426, 445, 62),
-                new Rect(75, 556, 245, 25),
-                new Rect(615, 0, 175, 148)
+                scene.PortraitRegion(new Rect(360, 664, 131, 43)),
+                scene.PortraitRegion(new Rect(593, 599, 97, 44)),
+                scene.PortraitRegion(new Rect(515, 716, 120, 121)),
+                scene.PortraitRegion(new Rect(196, 346, 58, 87)),
+                new Rect(25, 18, 434, 154),
+                new Rect(55, 260, 419, 109),
+                new Rect(76, 416, 340, 74)
             };
             int fixedHairChanges = CountDifferentPixelsWithin(open, hair, fixedRegions) +
                 CountDifferentPixelsWithin(open, laterHair, fixedRegions) +
                 CountDifferentPixelsWithin(open, lastHair, fixedRegions);
             bool hairOnly = !hairArea.IsEmpty && !laterHairArea.IsEmpty && !lastHairArea.IsEmpty &&
                 allowedHair.Contains(hairArea) && allowedHair.Contains(laterHairArea) && allowedHair.Contains(lastHairArea) &&
-                fixedHairChanges == 0 && hairChanges < Scene.DesignWidth * Scene.DesignHeight * 0.15;
+                fixedHairChanges == 0 && hairChanges < Scene.DesignWidth * Scene.DesignHeight * 0.3;
             scene.SetWaitingEffectsTime(0, 0, 0);
             scene.UpdateLayout();
             Rect resetArea;
             int resetChanges = CountDifferentPixels(open, Capture(scene), out resetArea);
+            scene.SetWaitingEffectsTime(1.8, 0, 0, 1.8);
+            scene.UpdateLayout();
+            BitmapSource breath = Capture(scene);
+            int faceChanges = CountDifferentPixelsWithin(open, breath,
+                new[] { scene.PortraitRegion(new Rect(456, 640, 188, 174)) });
+            int textChanges = CountDifferentPixelsWithin(open, breath,
+                new[] { new Rect(30, 10, 430, 480) });
+            bool expression = faceChanges > 400 && textChanges == 0;
+            scene.SetWaitingEffectsTime(0);
             var reduced = new WaitingTail(root, settings, true, settings.TailHoldTime);
             reduced.scene.Measure(new Size(Scene.DesignWidth, Scene.DesignHeight));
             reduced.scene.Arrange(new Rect(0, 0, Scene.DesignWidth, Scene.DesignHeight));
@@ -238,13 +255,15 @@ namespace DragonLauncher
                 Openness(settings.BlinkInterval + settings.BlinkDuration * 0.38, settings, false) < 0.001 &&
                 Openness(settings.BlinkInterval + settings.BlinkDuration + 0.01, settings, false) == 1 &&
                 Openness(settings.BlinkInterval + settings.BlinkDuration * 0.38, settings, true) == 1;
+            timings = timings && Openness(7.32 + 0.28 * 0.38, 4, 0.28) < 0.001 &&
+                Openness(8.10, 4, 0.28) == 1 && Openness(12.16 + 0.43 + 0.28 * 0.78 * 0.38, 4, 0.28) < 0.001;
             bool eyeOnly = changedArea.Width < Scene.DesignWidth * 0.4 && changedArea.Height < Scene.DesignHeight * 0.5 && changed < Scene.DesignWidth * Scene.DesignHeight * 0.15;
             bool passed = open.PixelWidth == Scene.DesignWidth && open.PixelHeight == Scene.DesignHeight &&
                 changed > 100 && staticChanges == 0 && timings && eyeOnly && lightChanges > 100 &&
                 laterLightChanges > 100 && foregroundOnly && hairChanges > 100 && laterHairChanges > 100 &&
-                lastHairChanges > 100 && hairOnly && resetChanges == 0 && reducedStatic && timerAdvances && stoppedStable && cleanedUp;
+                lastHairChanges > 100 && expression && hairOnly && resetChanges == 0 && reducedStatic && timerAdvances && stoppedStable && cleanedUp;
             File.WriteAllText(Path.Combine(folder, "result.txt"),
-                (passed ? "PASS" : "FAIL") + ": fixed waiting scene rendered at " + open.PixelWidth + "x" + open.PixelHeight +
+                (passed ? "PASS" : "FAIL") + ": live waiting scene rendered at " + open.PixelWidth + "x" + open.PixelHeight +
                 "; open/closed samples differ at " + changed + " pixels; changed-region=" + changedArea.ToString(System.Globalization.CultureInfo.InvariantCulture) +
                 "; repeated frozen-frame differences=" + staticChanges + "; timing checks=" + timings + "; eye-only check=" + eyeOnly + "; blink interval=" + settings.BlinkInterval.ToString("F2", System.Globalization.CultureInfo.InvariantCulture) +
                 "s; duration=" + settings.BlinkDuration.ToString("F2", System.Globalization.CultureInfo.InvariantCulture) +
@@ -253,7 +272,7 @@ namespace DragonLauncher
                 " pixels between samples; first light-region=" + lightArea.ToString(System.Globalization.CultureInfo.InvariantCulture) +
                 "; later light-region=" + laterLightArea.ToString(System.Globalization.CultureInfo.InvariantCulture) +
                 ". Both regions stay within the foreground title area; character, camera, text layout and background remain fixed in the isolated light check.\n" +
-                (hairOnly && resetChanges == 0 ? "PASS" : "FAIL") + ": isolated outer-hair samples change " +
+                (hairOnly && resetChanges == 0 ? "PASS" : "FAIL") + ": isolated hair samples change " +
                 hairChanges + "/" + laterHairChanges + "/" + lastHairChanges + " pixels; regions=" +
                 hairArea.ToString(System.Globalization.CultureInfo.InvariantCulture) + " / " +
                 laterHairArea.ToString(System.Globalization.CultureInfo.InvariantCulture) + " / " +
@@ -261,6 +280,8 @@ namespace DragonLauncher
                 "; allowed=" + allowedHair.ToString(System.Globalization.CultureInfo.InvariantCulture) +
                 "; protected face, ear, horn and text differences=" + fixedHairChanges +
                 "; exact t=0 reset differences=" + resetChanges + "; film camera time remains fixed.\n" +
+                (expression ? "PASS" : "FAIL") + ": isolated breath and focus change " + faceChanges +
+                " face pixels and " + textChanges + " text-area pixels.\n" +
                 (reducedStatic ? "PASS" : "FAIL") + ": reduced-motion pixel differences=" + reducedChanges + "; no timer runs.\n" +
                 (timerAdvances && stoppedStable && cleanedUp ? "PASS" : "FAIL") + ": waiting timer advances=" + timerAdvances +
                 "; film time fixed=" + (scene.Time == frozenTime) + "; Stop preserves the last frame=" + stoppedStable +
@@ -283,9 +304,7 @@ namespace DragonLauncher
                 for (int i = 0; i < frames; i++)
                 {
                     double time = i / (double)framesPerSecond;
-                    sample.EyeOpennessOverride = Openness(time, settings, reduced);
-                    sample.SetWaitingEffectsTime(time);
-                    sample.InvalidateVisual();
+                    sample.SetWaitingEffectsTime(time, openness: Openness(time, settings, reduced));
                     sample.UpdateLayout();
                     Save(Capture(sample), Path.Combine(folder, "waiting-" + i.ToString("D4") + ".png"));
                 }

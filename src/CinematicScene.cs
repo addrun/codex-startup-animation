@@ -18,25 +18,13 @@ namespace DragonLauncher
         private readonly BitmapImage opened, closed;
         private readonly StrokeTrace trace;
         private readonly StrokeTrace mesh;
-        private readonly Typeface normal = new Typeface("Microsoft YaHei UI");
-        private readonly Typeface mono = new Typeface("Consolas");
-        // One family supports both Chinese and Latin, so all three display
-        // lines share the same weight and construction rather than a fallback.
         private readonly Typeface display = new Typeface(new FontFamily("DengXian, Microsoft YaHei UI"), FontStyles.Normal, FontWeights.Bold, FontStretches.Normal);
+        private readonly Typeface detail = new Typeface(new FontFamily("Segoe UI"), FontStyles.Normal, FontWeights.SemiBold, FontStretches.Normal);
+        private readonly Geometry editionGlyph;
         private readonly Geometry titleGlyph, greetingGlyph, englishGlyph;
         private readonly Brush displayFill;
-        private readonly DrawingGroup portrait;
-        private readonly EyeRig eyes;
-        private readonly Point[] eyeCenters = new Point[2];
-        private readonly HairBand[] hairBands;
-        private byte[] waitingHairSource, waitingHairPixels;
-        private WriteableBitmap waitingHairBitmap;
-        private double waitingHairPoseTime = double.NaN;
-        private const int HairPadding = 16;
-        private const int HairUpperTop = 552, HairUpperBottom = 700;
-        private const int HairLowerTop = 826, HairLowerBottom = 1060;
-        private readonly int leftAnchor, rightAnchor;
-        private readonly Geometry[] rainGlyphs = new Geometry[6];
+        private readonly PortraitRig rig;
+        private WriteableBitmap portraitBitmap;
         private readonly LightBloom bloom;
         private readonly Rect bloomArea;
         private BitmapSource bloomBitmap;
@@ -53,15 +41,7 @@ namespace DragonLauncher
                 dc.Pop(); dc.Pop();
             }
         }
-        private sealed class HairBand
-        {
-            public int Y, Height;
-            public BitmapSource Left, Middle, Right;
-        }
         public double Time;
-        public bool Launching;
-        // When set, the eyes can animate independently while the rest of the
-        // composition remains at a fixed time for the startup waiting scene.
         private double? eyeOpennessOverride;
         public double? EyeOpennessOverride
         {
@@ -70,30 +50,23 @@ namespace DragonLauncher
             {
                 if (eyeOpennessOverride == value) return;
                 eyeOpennessOverride = value;
-                if (waitingEyeLayer != null) RenderWaitingEyes();
+                if (waitingPortraitLayer != null) RenderWaitingPortrait();
                 else InvalidateVisual();
             }
         }
-        // This clock belongs to the waiting layer only. Keeping Time fixed
-        // freezes the camera, face, text and background from the film.
-        private double? waitingEffectsTime;
-        private double? waitingLightTime, waitingHairTime;
-        private DrawingVisual waitingHairLayer, waitingEyeLayer, waitingForegroundLayer, waitingLightLayer;
+        private double? waitingEffectsTime, waitingLightTime, waitingHairTime, waitingBodyTime;
+        private DrawingVisual waitingPortraitLayer, waitingForegroundLayer, waitingLightLayer;
         public double? WaitingEffectsTime { get { return waitingEffectsTime; } }
         public double? WaitingHairTime { get { return waitingHairTime; } }
-        public bool HasWaitingLayers { get { return waitingHairLayer != null; } }
+        public bool HasWaitingLayers { get { return waitingPortraitLayer != null; } }
 
         // Only frozen WPF resources and plain pixel buffers cross the preparing
         // STA thread. No FrameworkElement or live visual is shared with it.
         internal sealed class WaitingAssets
         {
             internal BitmapImage Opened, Closed;
-            internal Geometry Title, Greeting, English;
-            internal DrawingGroup Portrait;
-            internal EyeRig Eyes;
-            internal byte[] HairSource, HairPixels;
-            internal BitmapSource HairBitmap;
-            internal double PoseTime;
+            internal Geometry Title, Greeting, English, Edition;
+            internal PortraitRig Rig;
         }
 
         internal static WaitingAssets PrepareWaiting(string root, Settings config, bool reduced, double holdTime,
@@ -104,7 +77,6 @@ namespace DragonLauncher
             try
             {
                 if (cancelled()) return null;
-                scene.Launching = true;
                 scene.SetTime(Math.Max(0, Math.Min(config.Duration, holdTime)));
                 scene.EyeOpennessOverride = 1;
                 scene.SetWaitingEffectsTime(0);
@@ -112,30 +84,21 @@ namespace DragonLauncher
                 scene.Arrange(new Rect(0, 0, DesignWidth, DesignHeight));
                 scene.UpdateLayout();
                 if (cancelled()) return null;
-                BitmapSource hair = null;
-                if (scene.waitingHairBitmap != null)
-                {
-                    hair = scene.waitingHairBitmap.CloneCurrentValue();
-                    hair.Freeze();
-                }
                 return cancelled() ? null : new WaitingAssets {
                     Opened = scene.opened, Closed = scene.closed, Title = scene.titleGlyph,
-                    Greeting = scene.greetingGlyph, English = scene.englishGlyph, Portrait = scene.portrait,
-                    Eyes = scene.eyes, HairSource = scene.waitingHairSource, HairPixels = scene.waitingHairPixels,
-                    HairBitmap = hair, PoseTime = scene.waitingHairPoseTime
+                    Greeting = scene.greetingGlyph, English = scene.englishGlyph, Edition = scene.editionGlyph, Rig = scene.rig
                 };
             }
             finally { scene.ReleaseWaitingEffects(); }
         }
 
-        protected override int VisualChildrenCount { get { return waitingLightLayer == null ? 0 : 4; } }
+        protected override int VisualChildrenCount { get { return waitingLightLayer == null ? 0 : 3; } }
         protected override Visual GetVisualChild(int index)
         {
             if (waitingLightLayer == null) throw new ArgumentOutOfRangeException("index");
-            if (index == 0) return waitingHairLayer;
-            if (index == 1) return waitingEyeLayer;
-            if (index == 2) return waitingForegroundLayer;
-            if (index == 3) return waitingLightLayer;
+            if (index == 0) return waitingPortraitLayer;
+            if (index == 1) return waitingForegroundLayer;
+            if (index == 2) return waitingLightLayer;
             throw new ArgumentOutOfRangeException("index");
         }
 
@@ -149,14 +112,15 @@ namespace DragonLauncher
             settings = config; reducedMotion = reduced;
             preferDetailTextures = preferDetailTextures && config.PreferDetailTextures;
             Width = DesignWidth; Height = DesignHeight;
-            titleGlyph = prepared == null ? LetterGeometry("Chatgpt", display, 132, 64, 249, 0.3) : prepared.Title;
-            greetingGlyph = prepared == null ? LetterGeometry("欢迎主人回家", display, 25, 87, 430, 3.5) : prepared.Greeting;
-            englishGlyph = prepared == null ? LetterGeometry("WELCOME HOME, MASTER", display, 12.5, 88, 468, 1.5) : prepared.English;
+            titleGlyph = prepared == null ? LetterGeometry("Codex", display, 143, 76, 240, -2.0) : prepared.Title;
+            greetingGlyph = prepared == null ? LetterGeometry("欢迎主人回家", display, 26, 86, 421, 5.5) : prepared.Greeting;
+            englishGlyph = prepared == null ? LetterGeometry("WELCOME HOME, MASTER", detail, 11, 88, 462, 2.05) : prepared.English;
+            editionGlyph = prepared == null ? LetterGeometry("SILVER DRAGON", detail, 11.5, 115, 54, 3.0) : prepared.Edition;
             var textGradient = new LinearGradientBrush();
             textGradient.StartPoint = new Point(0, 0); textGradient.EndPoint = new Point(0.85, 1);
-            textGradient.GradientStops.Add(new GradientStop((Color)ColorConverter.ConvertFromString("#C4F6EC"), 0));
-            textGradient.GradientStops.Add(new GradientStop((Color)ColorConverter.ConvertFromString("#EFFAFF"), 0.46));
-            textGradient.GradientStops.Add(new GradientStop((Color)ColorConverter.ConvertFromString("#75BEDB"), 1));
+            textGradient.GradientStops.Add(new GradientStop((Color)ColorConverter.ConvertFromString("#E1FFFE"), 0));
+            textGradient.GradientStops.Add(new GradientStop((Color)ColorConverter.ConvertFromString("#F6FDFF"), 0.46));
+            textGradient.GradientStops.Add(new GradientStop((Color)ColorConverter.ConvertFromString("#93D6F5"), 1));
             textGradient.Freeze(); displayFill = textGradient;
             opened = prepared == null ? LoadImage(root, config.Image, preferDetailTextures) : prepared.Opened;
             closed = prepared == null ? LoadImage(root, config.ClosedImage, preferDetailTextures) : prepared.Closed;
@@ -164,57 +128,21 @@ namespace DragonLauncher
                 throw new InvalidDataException("睁眼与闭眼素材必须具有相同尺寸。");
             if (opened.PixelWidth < 64 || opened.PixelHeight < 64)
                 throw new InvalidDataException("龙娘特写素材尺寸过小。");
-            // Schedule the camera-visible face and hair, rather than spending
-            // drawing time on the full body's offscreen contours.
-            if (!waitingOnly)
+            if (!waitingOnly && !reducedMotion)
             {
-            trace = new StrokeTrace(closed, new Rect(0, opened.PixelHeight * 0.215,
-                opened.PixelWidth * 0.59, opened.PixelHeight * 0.425));
-            mesh = BuildCurveMesh(closed);
-            bloomArea = new Rect(0, opened.PixelHeight * 0.205, opened.PixelWidth * 0.60, opened.PixelHeight * 0.445);
-            bloom = new LightBloom { Area = bloomArea, Width = Math.Ceiling(bloomArea.Width / 2), Height = Math.Ceiling(bloomArea.Height / 2),
-                Effect = new BlurEffect { Radius = 3.6, KernelType = KernelType.Gaussian, RenderingBias = RenderingBias.Quality } };
-            bloom.Measure(new Size(bloom.Width, bloom.Height));
-            bloom.Arrange(new Rect(0, 0, bloom.Width, bloom.Height));
+                // Include both eyes, the upper horns and the long flyaways.
+                // The closest and widest framings share this envelope.
+                trace = new StrokeTrace(closed, new Rect(0, opened.PixelHeight * 0.115,
+                    opened.PixelWidth * 0.95, opened.PixelHeight * 0.65));
+                mesh = BuildCurveMesh(closed);
+                bloomArea = new Rect(0, opened.PixelHeight * 0.105, opened.PixelWidth * 0.97, opened.PixelHeight * 0.68);
+                bloom = new LightBloom { Area = bloomArea, Width = Math.Ceiling(bloomArea.Width / 2), Height = Math.Ceiling(bloomArea.Height / 2),
+                    Effect = new BlurEffect { Radius = 3.6, KernelType = KernelType.Gaussian, RenderingBias = RenderingBias.Quality } };
+                bloom.Measure(new Size(bloom.Width, bloom.Height));
+                bloom.Arrange(new Rect(0, 0, bloom.Width, bloom.Height));
             }
-            portrait = prepared == null ? new DrawingGroup() : prepared.Portrait;
-            if (prepared == null)
-            {
-                using (var dc = portrait.Open()) dc.DrawImage(closed, new Rect(0, 0, opened.PixelWidth, opened.PixelHeight));
-                portrait.Freeze();
-            }
-            eyeCenters[0] = new Point(opened.PixelWidth * 0.424, opened.PixelHeight * 0.441);
-            eyeCenters[1] = new Point(opened.PixelWidth * 0.629, opened.PixelHeight * 0.407);
-            eyes = prepared == null ? new EyeRig(root, opened, preferDetailTextures) : prepared.Eyes;
-            leftAnchor = (int)(opened.PixelWidth * 0.32);
-            rightAnchor = (int)(opened.PixelWidth * 0.79);
-            hairBands = new HairBand[waitingOnly ? 0 : (opened.PixelHeight + 23) / 24];
-            for (int i = 0; i < hairBands.Length; i++)
-            {
-                int y = i * 24, height = Math.Min(24, opened.PixelHeight - y);
-                // Bleed source pixels across rows to keep resampling from exposing a dark tile edge.
-                int top = Math.Max(0, y - 2), bottom = Math.Min(opened.PixelHeight, y + height + 2);
-                var band = new HairBand { Y = top, Height = bottom - top };
-                band.Left = new CroppedBitmap(closed, new Int32Rect(0, top, leftAnchor + 2, band.Height));
-                band.Middle = new CroppedBitmap(closed, new Int32Rect(leftAnchor - 2, top, rightAnchor - leftAnchor + 4, band.Height));
-                band.Right = new CroppedBitmap(closed, new Int32Rect(rightAnchor - 2, top, opened.PixelWidth - rightAnchor + 2, band.Height));
-                band.Left.Freeze(); band.Middle.Freeze(); band.Right.Freeze(); hairBands[i] = band;
-            }
-            if (prepared != null && prepared.HairBitmap != null)
-            {
-                waitingHairSource = prepared.HairSource;
-                waitingHairPixels = prepared.HairPixels; // exclusive ownership transferred by the preparation worker
-                waitingHairBitmap = new WriteableBitmap(prepared.HairBitmap);
-                waitingHairPoseTime = prepared.PoseTime;
-            }
+            rig = prepared == null ? new PortraitRig(closed, new EyeRig(root, preferDetailTextures)) : prepared.Rig;
             RenderOptions.SetBitmapScalingMode(this, BitmapScalingMode.HighQuality);
-            string[] glyphs = { "0", "1", ":", ".", "+", "/" };
-            for (int i = 0; i < glyphs.Length; i++)
-            {
-                rainGlyphs[i] = new FormattedText(glyphs[i], CultureInfo.InvariantCulture, FlowDirection.LeftToRight,
-                    mono, 9, Brushes.White, 1.0).BuildGeometry(new Point(0, 0));
-                rainGlyphs[i].Freeze();
-            }
         }
         public static string ResolveTexturePath(string root, string relative, bool preferDetailTextures = true)
         {
@@ -238,42 +166,46 @@ namespace DragonLauncher
             double quantized = Math.Floor(Math.Max(0, seconds) * settings.FrameRate + 0.000001) / settings.FrameRate;
             if (Math.Abs(quantized - Time) < 0.000001) return;
             Time = quantized;
-            if (waitingHairLayer != null)
+            if (waitingPortraitLayer != null)
             {
                 RenderWaitingForeground();
-                RenderWaitingHair();
-                RenderWaitingEyes();
+                RenderWaitingPortrait();
                 RenderWaitingLights();
             }
             InvalidateVisual();
         }
-        public void SetWaitingEffectsTime(double seconds, double? lightSeconds = null, double? hairSeconds = null)
+        // The independent clocks also let the offscreen tests hold every
+        // other joint still while checking hair, breathing or title lights.
+        public void SetWaitingEffectsTime(double seconds, double? lightSeconds = null,
+            double? hairSeconds = null, double? bodySeconds = null, double? openness = null)
         {
             double quantized = WaitingClock(seconds, settings.FrameRate);
             double lightTime = WaitingClock(lightSeconds ?? seconds, settings.FrameRate);
-            // The hair is slow enough for thirty small updates per second.
-            // Updating its visual leaves the frozen background and text alone.
-            double hairTime = WaitingClock(hairSeconds ?? seconds, Math.Min(30, settings.FrameRate));
-            bool lightChanged = !waitingLightTime.HasValue || Math.Abs(lightTime - waitingLightTime.Value) >= 0.000001;
-            bool hairChanged = !waitingHairTime.HasValue || Math.Abs(hairTime - waitingHairTime.Value) >= 0.000001;
+            double hairTime = WaitingClock(hairSeconds ?? seconds, settings.FrameRate);
+            double bodyTime = WaitingClock(bodySeconds ?? seconds, settings.FrameRate);
+            bool lightChanged = waitingLightTime != lightTime;
+            bool portraitChanged = waitingHairTime != hairTime || waitingBodyTime != bodyTime;
+            if (openness.HasValue && openness != eyeOpennessOverride)
+            {
+                portraitChanged = true;
+                eyeOpennessOverride = openness;
+            }
             waitingEffectsTime = quantized;
             waitingLightTime = lightTime;
             waitingHairTime = hairTime;
+            waitingBodyTime = bodyTime;
             if (waitingLightLayer == null)
             {
-                waitingHairLayer = new DrawingVisual();
-                waitingEyeLayer = new DrawingVisual();
+                waitingPortraitLayer = new DrawingVisual();
                 waitingForegroundLayer = new DrawingVisual();
                 waitingLightLayer = new DrawingVisual();
-                AddVisualChild(waitingHairLayer);
-                AddVisualChild(waitingEyeLayer);
+                AddVisualChild(waitingPortraitLayer);
                 AddVisualChild(waitingForegroundLayer);
                 AddVisualChild(waitingLightLayer);
                 RenderWaitingForeground();
-                RenderWaitingEyes();
                 InvalidateVisual();
             }
-            if (hairChanged) RenderWaitingHair();
+            if (portraitChanged) RenderWaitingPortrait();
             if (lightChanged) RenderWaitingLights();
         }
         private double WaitingClock(double seconds, int frameRate)
@@ -284,10 +216,8 @@ namespace DragonLauncher
         {
             using (var dc = waitingLightLayer.RenderOpen())
             {
-                dc.PushClip(new RectangleGeometry(new Rect(35, 235, 576, 280)));
-                double u = reducedMotion ? 5.4 : Time * 8 / settings.Duration;
-                DrawOrbitLight(dc, u * 0.9 + waitingLightTime.Value * 0.28);
-                PaintWaitingLights(dc);
+                dc.PushOpacity(SceneOpacity(FilmTime));
+                PaintTitleLights(dc, FilmTime + waitingLightTime.Value);
                 dc.Pop();
             }
         }
@@ -295,178 +225,49 @@ namespace DragonLauncher
         {
             using (var dc = waitingForegroundLayer.RenderOpen())
             {
-                double u = reducedMotion ? 5.4 : Time * 8 / settings.Duration;
+                double u = FilmTime;
                 var screen = new Rect(0, 0, DesignWidth, DesignHeight);
-                dc.PushClip(new RectangleGeometry(screen, 10, 10));
+                dc.PushClip(new RectangleGeometry(screen));
                 dc.PushOpacity(SceneOpacity(u));
                 PaintForeground(dc, u, screen);
                 dc.Pop(); dc.Pop();
             }
         }
-        private void RenderWaitingHair()
+        private void RenderWaitingPortrait()
         {
-            using (var dc = waitingHairLayer.RenderOpen())
+            using (var dc = waitingPortraitLayer.RenderOpen())
             {
-                double u = reducedMotion ? 5.4 : Time * 8 / settings.Duration;
-                Rect rectangle = CharacterRectangle(u);
-                double scale = rectangle.Height / opened.PixelHeight;
-                if (!reducedMotion) UpdateWaitingHairBitmap(u, waitingHairTime.Value);
-                dc.PushClip(new RectangleGeometry(new Rect(0, 0, DesignWidth, DesignHeight), 10, 10));
-                dc.PushOpacity(SceneOpacity(u) * Smooth((u - 2.25) / 1.0));
-                dc.PushTransform(new TranslateTransform(rectangle.X, rectangle.Y));
-                dc.PushTransform(new ScaleTransform(scale, scale));
-                // One complete portrait is sampled and drawn once. There is
-                // no internal vertical crop, overlap or second fixed portrait.
-                if (reducedMotion) dc.DrawDrawing(portrait);
-                else dc.DrawImage(waitingHairBitmap, new Rect(-HairPadding, 0, waitingHairBitmap.PixelWidth, opened.PixelHeight));
-                dc.Pop(); dc.Pop(); dc.Pop(); dc.Pop();
+                double u = FilmTime;
+                dc.PushClip(new RectangleGeometry(new Rect(0, 0, DesignWidth, DesignHeight)));
+                dc.PushOpacity(SceneOpacity(u) * Material(u));
+                PaintPortrait(dc, CharacterRectangle(u), eyeOpennessOverride ?? 1,
+                    PortraitPose.At(u + waitingBodyTime.Value, u + waitingHairTime.Value, reducedMotion));
+                dc.Pop(); dc.Pop();
             }
         }
-        private void RenderWaitingEyes()
+        public Rect PortraitRegion(Rect joint)
         {
-            using (var dc = waitingEyeLayer.RenderOpen())
-            {
-                double u = reducedMotion ? 5.4 : Time * 8 / settings.Duration;
-                Rect rectangle = CharacterRectangle(u);
-                double awake = eyeOpennessOverride.HasValue ? Clamp(eyeOpennessOverride.Value) : reducedMotion ? 1 : EyeOpening(u);
-                dc.PushClip(new RectangleGeometry(new Rect(0, 0, DesignWidth, DesignHeight), 10, 10));
-                dc.PushOpacity(SceneOpacity(u) * (reducedMotion ? 1 : Smooth((u - 2.25) / 1.0)));
-                dc.PushTransform(new TranslateTransform(rectangle.X, rectangle.Y));
-                dc.PushTransform(new ScaleTransform(rectangle.Width / opened.PixelWidth, rectangle.Height / opened.PixelHeight));
-                PaintEyes(dc, awake);
-                dc.Pop(); dc.Pop(); dc.Pop(); dc.Pop();
-            }
+            Rect frame = CharacterRectangle(FilmTime);
+            double scale = frame.Width / 1024;
+            var area = new Rect(frame.X + joint.X * scale, frame.Y + joint.Y * scale,
+                joint.Width * scale, joint.Height * scale);
+            return Rect.Intersect(new Rect(0, 0, DesignWidth, DesignHeight), area);
         }
-        private void UpdateWaitingHairBitmap(double filmTime, double seconds)
-        {
-            int sourceWidth = opened.PixelWidth;
-            int width = sourceWidth + HairPadding * 2;
-            int stride = width * 4;
-            bool fullUpdate = waitingHairBitmap == null || Math.Abs(waitingHairPoseTime - filmTime) > 0.000001;
-            if (waitingHairBitmap == null)
-            {
-                waitingHairSource = new byte[sourceWidth * opened.PixelHeight * 4];
-                new FormatConvertedBitmap(closed, PixelFormats.Pbgra32, null, 0).CopyPixels(waitingHairSource, sourceWidth * 4, 0);
-                // The portrait matte contains a few almost transparent dots
-                // outside the silhouette. They belong to the fixed background,
-                // and must not drift through the title with the moving hair.
-                for (int pixel = 0; pixel < waitingHairSource.Length; pixel += 4)
-                    if (waitingHairSource[pixel + 3] <= 4)
-                        waitingHairSource[pixel] = waitingHairSource[pixel + 1] =
-                            waitingHairSource[pixel + 2] = waitingHairSource[pixel + 3] = 0;
-                waitingHairPixels = new byte[width * opened.PixelHeight * 4];
-                waitingHairBitmap = new WriteableBitmap(width, opened.PixelHeight, 96, 96, PixelFormats.Pbgra32, null);
-            }
-            // Keep the film pose at the handoff, but sample it continuously
-            // across the entire portrait. Subsequent updates touch only the
-            // hair ROI, with a smooth displacement that reaches zero before
-            // the face and ear. Fixed regions retain their initial pixels.
-            int updateWidth = Math.Min(width, HairPadding + (int)Math.Ceiling(sourceWidth * (350.0 / 1024.0)) + 2);
-            for (int y = 0; y < opened.PixelHeight; y++)
-            {
-                double sourceY = y * 1536.0 / opened.PixelHeight;
-                if (!fullUpdate && !(sourceY > HairUpperTop && sourceY < HairUpperBottom) &&
-                    !(sourceY > HairLowerTop && sourceY < HairLowerBottom)) continue;
-                double baseline = Math.Sin(filmTime * 1.9 + y * 0.006) * 4.5 * Smooth((y - 400) / 480.0);
-                double right = Math.Sin(filmTime * 1.9 + y * 0.006 + 1.5) * 4.5 * Smooth((y - 790) / 480.0);
-                double motion = WaitingHairOffset(y, seconds);
-                double anchor = sourceWidth * (sourceY < HairUpperBottom ? 320.0 : 350.0) / 1024.0;
-                double taper = sourceWidth * 150.0 / 1024.0;
-                int row = y * sourceWidth * 4, destination = y * stride;
-                int end = fullUpdate ? width : updateWidth;
-                for (int x = 0; x < end; x++, destination += 4)
-                {
-                    double dx = x - HairPadding;
-                    double sourceX = dx;
-                    if (dx < leftAnchor) sourceX = (dx - baseline) / ((leftAnchor - baseline) / leftAnchor);
-                    else if (dx > rightAnchor)
-                        sourceX = rightAnchor + (dx - rightAnchor) / ((sourceWidth - rightAnchor + right) / (sourceWidth - rightAnchor));
-                    sourceX -= motion * Smooth((anchor - dx) / taper);
-                    int position = (int)Math.Round(sourceX * 65536);
-                    int sample = position >> 16;
-                    if (sample < 0 || sample >= sourceWidth)
-                    {
-                        waitingHairPixels[destination] = waitingHairPixels[destination + 1] =
-                            waitingHairPixels[destination + 2] = waitingHairPixels[destination + 3] = 0;
-                        continue;
-                    }
-                    int a = row + sample * 4, b = row + Math.Min(sourceWidth - 1, sample + 1) * 4;
-                    int fraction = position & 65535;
-                    for (int c = 0; c < 4; c++)
-                        waitingHairPixels[destination + c] = (byte)((waitingHairSource[a + c] * (65536 - fraction) +
-                            waitingHairSource[b + c] * fraction + 32768) >> 16);
-                }
-            }
-            if (fullUpdate)
-                waitingHairBitmap.WritePixels(new Int32Rect(0, 0, width, opened.PixelHeight), waitingHairPixels, stride, 0);
-            else
-            {
-                WriteHairRegion(updateWidth, stride, HairUpperTop, HairUpperBottom);
-                WriteHairRegion(updateWidth, stride, HairLowerTop, HairLowerBottom);
-            }
-            waitingHairPoseTime = filmTime;
-        }
-        private void WriteHairRegion(int width, int stride, int sourceTop, int sourceBottom)
-        {
-            int top = Math.Max(0, (int)Math.Floor(opened.PixelHeight * sourceTop / 1536.0));
-            int bottom = Math.Min(opened.PixelHeight, (int)Math.Ceiling(opened.PixelHeight * sourceBottom / 1536.0));
-            waitingHairBitmap.WritePixels(new Int32Rect(0, top, width, bottom - top), waitingHairPixels, stride, top * stride);
-        }
-        private double WaitingHairOffset(double sourceY, double seconds)
-        {
-            // A fixed scalp and ear anchor the two visible outer locks. The
-            // added sway starts at zero, and smooth sinusoids avoid a
-            // repeated start or a bobbing face. No skin or horn row is moved.
-            double y = sourceY * 1536.0 / opened.PixelHeight;
-            double upperLock = Smooth((y - HairUpperTop) / 58.0) * Smooth((HairUpperBottom - y) / 42.0);
-            double lowerLock = Smooth((y - HairLowerTop) / 40.0) * Smooth((HairLowerBottom - y) / 100.0);
-            double primary = Math.Sin(seconds * 0.90) * 6.5;
-            double secondary = (Math.Sin(seconds * 1.17 + 0.7) - Math.Sin(0.7)) * 0.7;
-            double lower = Math.Sin(seconds * 1.01) * 7.5 + Math.Sin(seconds * 1.37) * 0.6;
-            return (upperLock * (primary + secondary) + lowerLock * lower) * opened.PixelWidth / 1024.0;
-        }
-        public Rect WaitingHairArea
-        {
-            get
-            {
-                double u = reducedMotion ? 5.4 : Time * 8 / settings.Duration;
-                Rect rectangle = CharacterRectangle(u);
-                double scale = rectangle.Height / opened.PixelHeight;
-                return Rect.Intersect(new Rect(0, 0, DesignWidth, DesignHeight),
-                    new Rect(rectangle.X - HairPadding * scale, rectangle.Y + opened.PixelHeight * ((HairUpperTop - 4.0) / 1536.0) * scale,
-                        opened.PixelWidth * (354.0 / 1024.0) * scale + HairPadding * scale,
-                        opened.PixelHeight * ((HairLowerBottom + 8.0 - HairUpperTop + 4.0) / 1536.0) * scale));
-            }
-        }
-        public Rect WaitingEarArea
-        {
-            get
-            {
-                double u = reducedMotion ? 5.4 : Time * 8 / settings.Duration;
-                Rect rectangle = CharacterRectangle(u);
-                double scale = rectangle.Height / opened.PixelHeight;
-                return Rect.Intersect(new Rect(0, 0, DesignWidth, DesignHeight),
-                    new Rect(rectangle.X + opened.PixelWidth * 0.16 * scale,
-                        rectangle.Y + opened.PixelHeight * (708.0 / 1536.0) * scale,
-                        opened.PixelWidth * 0.18 * scale, opened.PixelHeight * (112.0 / 1536.0) * scale));
-            }
-        }
+        public Rect WaitingHairArea { get { return PortraitRegion(new Rect(0, 366, 805, 840)); } }
+        public Rect WaitingEarArea { get { return PortraitRegion(new Rect(177, 738, 67, 25)); } }
+
         public void ReleaseWaitingEffects()
         {
             if (waitingLightLayer == null) return;
-            using (waitingHairLayer.RenderOpen()) { }
-            using (waitingEyeLayer.RenderOpen()) { }
+            using (waitingPortraitLayer.RenderOpen()) { }
             using (waitingForegroundLayer.RenderOpen()) { }
             using (waitingLightLayer.RenderOpen()) { }
-            RemoveVisualChild(waitingHairLayer);
-            RemoveVisualChild(waitingEyeLayer);
+            RemoveVisualChild(waitingPortraitLayer);
             RemoveVisualChild(waitingForegroundLayer);
             RemoveVisualChild(waitingLightLayer);
-            waitingHairLayer = waitingEyeLayer = waitingForegroundLayer = waitingLightLayer = null;
-            waitingEffectsTime = waitingLightTime = waitingHairTime = null;
-            waitingHairBitmap = null;
-            waitingHairSource = waitingHairPixels = null;
-            waitingHairPoseTime = double.NaN;
+            waitingPortraitLayer = waitingForegroundLayer = waitingLightLayer = null;
+            waitingEffectsTime = waitingLightTime = waitingHairTime = waitingBodyTime = null;
+            portraitBitmap = null;
             InvalidateVisual();
         }
         private static double Clamp(double v) { return Math.Max(0, Math.Min(1, v)); }
@@ -486,17 +287,12 @@ namespace DragonLauncher
             }
             geometry.Freeze(); return geometry;
         }
-        private void Text(DrawingContext dc, string text, double x, double y, double size, string color, bool code)
-        {
-            dc.DrawText(new FormattedText(text, CultureInfo.GetCultureInfo("zh-CN"), FlowDirection.LeftToRight,
-                code ? mono : normal, size, ColorBrush(color), 1.0), new Point(x, y));
-        }
         private static StrokeTrace BuildCurveMesh(BitmapSource source)
         {
             int w = source.PixelWidth, h = source.PixelHeight;
             var bytes = new byte[w * h * 4];
             new FormatConvertedBitmap(source, PixelFormats.Bgra32, null, 0).CopyPixels(bytes, w * 4, 0);
-            Func<Point, bool> visible = p => p.X > 0 && p.Y > h * 0.215 && p.X < w * 0.59 && p.Y < h * 0.64 && bytes[((int)p.Y * w + (int)p.X) * 4 + 3] > 110;
+            Func<Point, bool> visible = p => p.X > 0 && p.Y > h * 0.115 && p.X < w * 0.95 && p.Y < h * 0.755 && bytes[((int)p.Y * w + (int)p.X) * 4 + 3] > 110;
             var result = new List<Point[]>();
                 // Surface latitude/longitude curves follow the face; no planar triangle lattice.
                 for (double row = -0.9; row <= 0.91; row += 0.085)
@@ -521,7 +317,7 @@ namespace DragonLauncher
                     }, visible);
                 }
                 // Arched cross-sections add flow to the hair, while the source contours supply its real strands.
-                for (double band = 0.20; band < 0.64; band += 0.027)
+                for (double band = 0.115; band < 0.76; band += 0.027)
                 {
                     double y = band;
                     PlotCurve(result, t => new Point(w * (0.09 + t * 0.85),
@@ -546,14 +342,23 @@ namespace DragonLauncher
         }
         private static double EyeOpening(double time)
         {
-            double x = Clamp((time - 3.25) / 1.5);
-            return Smooth(x);
+            double rise = Smooth((time - 3.43) / 1.38);
+            double soften = Smooth((time - 5.84) / 0.52) * (1 - Smooth((time - 6.48) / 0.84));
+            return rise * (1 - 0.105 * soften);
         }
-        private static void Cross(DrawingContext dc, double x, double y, double length, double opacity)
+        private static readonly Geometry LightStar = MakeStar();
+        private static Geometry MakeStar()
         {
-            var pen = new Pen(Alpha(opacity, 118, 212, 218), 0.8);
-            dc.DrawLine(pen, new Point(x - length, y), new Point(x + length, y));
-            dc.DrawLine(pen, new Point(x, y - length), new Point(x, y + length));
+            var star = Geometry.Parse("M0,-1 C0.08,-0.20 0.16,-0.09 0.78,0 C0.16,0.09 0.08,0.20 0,1 C-0.08,0.20 -0.16,0.09 -0.78,0 C-0.16,-0.09 -0.08,-0.20 0,-1Z");
+            star.Freeze();
+            return star;
+        }
+        private static void Star(DrawingContext dc, double x, double y, double radius, double opacity)
+        {
+            dc.PushTransform(new TranslateTransform(x, y));
+            dc.PushTransform(new ScaleTransform(radius, radius));
+            dc.DrawGeometry(Alpha(opacity, 200, 251, 255), null, LightStar);
+            dc.Pop(); dc.Pop();
         }
         private static void Bokeh(DrawingContext dc, double x, double y, double radius, double opacity)
         {
@@ -562,84 +367,110 @@ namespace DragonLauncher
             glow.GradientStops.Add(new GradientStop(Color.FromArgb(0, 25, 119, 177), 1));
             dc.DrawEllipse(glow, null, new Point(x, y), radius, radius);
         }
-        private void PaintWaitingLights(DrawingContext dc)
+        private static Point Orbit(double angle)
         {
-            if (!waitingEffectsTime.HasValue) return;
-            double t = waitingLightTime.Value;
-            // Keep the foreground lights within the title area. They drift
-            // slowly with smooth periodic brightness, avoiding visible resets.
-            for (int i = 0; i < 9; i++)
+            return new Point(282 + 248 * Math.Cos(angle), 315 + 53 * Math.Sin(angle));
+        }
+        private void PaintTitleLights(DrawingContext dc, double t)
+        {
+            // The same orbital phase is sampled on the film and the live side.
+            double enter = Smooth((t - 2.87) / 1.46);
+            if (enter <= 0) return;
+            dc.PushOpacity(enter);
+            dc.PushTransform(new RotateTransform(-10, 282, 315));
+            double phase = (t - 5.74) * 0.49;
+            for (int i = 1; i <= 22; i++)
+                dc.DrawLine(StrokePen(0.48 * (1 - i / 22.0), 113, 233, 252, 1.03),
+                    Orbit(phase - i * 0.017), Orbit(phase - (i - 1) * 0.017));
+            var star = Orbit(phase);
+            Bokeh(dc, star.X, star.Y, 22, 0.58);
+            Star(dc, star.X, star.Y, 6.0 + 1.8 * Math.Cos(2.5 * t), 1);
+            dc.Pop();
+            for (int i = 0; i < 12; i++)
             {
-                double phase = i * 1.618;
-                double x = 96 + (i * 73 % 409) + Math.Sin(t * 0.39 + phase) * 12;
-                double y = 259 + (i * 37 % 218) + Math.Cos(t * 0.32 + phase * 1.31) * 8;
-                double breathe = 0.5 + 0.5 * Math.Sin(t * 0.93 + phase);
-                double opacity = 0.12 + 0.22 * breathe;
-                double radius = 5 + i % 3 * 2 + breathe * 1.7;
-                Bokeh(dc, x, y, radius, opacity);
-                dc.DrawEllipse(Alpha(0.24 + 0.40 * breathe, 177, 244, 245), null,
-                    new Point(x, y), 0.8 + i % 2 * 0.25, 0.8 + i % 2 * 0.25);
+                double a = i * 1.76;
+                double x = 98 + (i * 136 % 376) + Math.Sin(t * 0.43 + a) * 16;
+                double y = 248 + (i * 65 % 222) + Math.Cos(t * 0.34 + a * 1.17) * 11;
+                double pulse = 0.5 + 0.5 * Math.Sin(t * 1.17 + a);
+                Bokeh(dc, x, y, 4 + i % 3 * 2 + pulse * 3.2, 0.09 + 0.27 * pulse);
+                if (i % 3 == 0) Star(dc, x, y, 2.2 + pulse * 2.8, 0.4 + pulse * 0.52);
+                else dc.DrawEllipse(Alpha(0.23 + 0.47 * pulse, 171, 240, 255), null, new Point(x, y), 1, 1);
             }
-            // A faint glint stays clipped to the original glyphs; no letter
-            // changes size or position while Codex finishes loading.
-            double glintX = 300 + Math.Sin(t * 0.42 - 0.45) * 236;
-            double glintOpacity = 0.5 + 0.5 * Math.Sin(t * 0.57);
+            double first = Smooth((t - 4.1) / 1.8);
+            double glintX = t < 5.9 ? 22 + 510 * first : 277 + 255 * Math.Cos((t - 5.9) * 0.67);
             var glint = new LinearGradientBrush();
-            glint.GradientStops.Add(new GradientStop(Colors.Transparent, 0));
-            glint.GradientStops.Add(new GradientStop(Color.FromArgb((byte)(18 + 20 * glintOpacity), 217, 255, 251), 0.5));
-            glint.GradientStops.Add(new GradientStop(Colors.Transparent, 1));
+            glint.GradientStops.Add(new GradientStop(Color.FromArgb(0, 255, 255, 255), 0));
+            glint.GradientStops.Add(new GradientStop(Color.FromArgb((byte)(t < 5.9 ? 171 : 74), 255, 255, 255), 0.5));
+            glint.GradientStops.Add(new GradientStop(Color.FromArgb(0, 255, 255, 255), 1));
             dc.PushClip(titleGlyph);
-            dc.DrawRectangle(glint, null, new Rect(glintX - 36, 240, 72, 174));
-            dc.Pop();
+            dc.PushTransform(new RotateTransform(15, glintX, 313));
+            dc.DrawRectangle(glint, null, new Rect(glintX - 40, 216, 80, 196));
+            dc.Pop(); dc.Pop(); dc.Pop();
         }
-        private static void DrawOrbitLight(DrawingContext dc, double angle)
+        private void PaintPortrait(DrawingContext dc, Rect rectangle, double awake, PortraitPose pose)
         {
-            dc.PushTransform(new RotateTransform(-14, 315, 365));
-            var comet = new Point(315 + Math.Cos(angle) * 274, 365 + Math.Sin(angle) * 53);
-            Bokeh(dc, comet.X, comet.Y, 12, 0.48);
-            dc.DrawEllipse(ColorBrush("#9EEBEE"), null, comet, 1.9, 1.9);
-            dc.Pop();
+            portraitBitmap = rig.Render(portraitBitmap, pose, awake);
+            dc.PushTransform(new TranslateTransform(rectangle.X + pose.X, rectangle.Y + pose.Y));
+            dc.PushTransform(new ScaleTransform(rectangle.Width / 1024.0, rectangle.Height / 1536.0));
+            dc.PushTransform(new RotateTransform(pose.Tilt, 531, 922));
+            dc.DrawImage(portraitBitmap, new Rect(0, 0, 1024, 1536));
+            PaintExpression(dc, awake, pose);
+            dc.Pop(); dc.Pop(); dc.Pop();
         }
-        private void PaintPortrait(DrawingContext dc, Rect rectangle, double awake)
+        private static readonly Point[] HornRim = {
+            new Point(202, 521), new Point(187, 493), new Point(157, 472), new Point(162, 447),
+            new Point(154, 421), new Point(127, 405), new Point(143, 381), new Point(140, 345),
+            new Point(143, 330), new Point(136, 310), new Point(159, 295)
+        };
+        private static void PaintExpression(DrawingContext dc, double awake, PortraitPose pose)
         {
-            dc.PushTransform(new TranslateTransform(rectangle.X, rectangle.Y));
-            dc.PushTransform(new ScaleTransform(rectangle.Width / opened.PixelWidth, rectangle.Height / opened.PixelHeight));
-            if (reducedMotion || hairBands.Length == 0) dc.DrawDrawing(portrait);
-            else
+            double t = pose.Time;
+            double warm = pose.Smile * 0.15;
+            if (warm > 0)
             {
-                DrawHair(dc);
+                var blush = new RadialGradientBrush();
+                blush.GradientStops.Add(new GradientStop(Color.FromArgb((byte)(255 * warm), 255, 129, 145), 0));
+                blush.GradientStops.Add(new GradientStop(Color.FromArgb(0, 255, 130, 157), 1));
+                dc.PushTransform(new RotateTransform(-15, 536, 704));
+                dc.DrawEllipse(blush, null, new Point(443, 704), 57, 24);
+                dc.DrawEllipse(blush, null, new Point(647, 704), 52, 24);
+                dc.Pop();
             }
-            PaintEyes(dc, awake);
-            dc.Pop(); dc.Pop();
-        }
-        private void PaintEyes(DrawingContext dc, double awake)
-        {
-            eyes.Draw(dc, awake);
-            if (awake > 0.85)
+            // Reflections are attached to the irises and disappear well before
+            // the lashes meet. The warm pulse accompanies the welcome.
+            double focus = Smooth((awake - 0.84) / 0.16);
+            if (focus > 0)
             {
+                double shimmer = Math.Pow(Math.Max(0, Math.Cos((t - 5.38) * 1.72)), 12);
+                double sparkle = 0.52 + 0.29 * shimmer + 0.16 * Math.Sin(t * 2.32);
                 for (int i = 0; i < 2; i++)
                 {
-                    Point pupil = new Point(eyeCenters[i].X + 5, eyeCenters[i].Y + 2);
-                    dc.PushClip(new EllipseGeometry(pupil, 25, 19));
-                    dc.PushOpacity((awake - 0.85) / 0.15);
-                    Bokeh(dc, pupil.X + 5, pupil.Y - 9, 5, 0.25);
-                    dc.Pop(); dc.Pop();
+                    double x = (i == 0 ? 443 : 644) + pose.GazeX * focus;
+                    double y = (i == 0 ? 668 : 612) + pose.GazeY * focus;
+                    Bokeh(dc, x, y, 8.2, focus * sparkle * 0.67);
+                    dc.DrawEllipse(Alpha(focus * sparkle, 230, 252, 255), null,
+                        new Point(x, y), 1.65 + 0.46 * shimmer, 1.55 + 0.46 * shimmer);
+                    dc.DrawEllipse(Alpha(focus * (0.58 + 0.30 * shimmer), 234, 238, 255), null,
+                        new Point(x + 6, y + 15), 0.98, 0.98);
                 }
             }
-        }
-        private void DrawHair(DrawingContext dc)
-        {
-            double u = Time * 8 / settings.Duration;
-            foreach (var band in hairBands)
+            if (t > 2.68 && t < 4.71)
             {
-                // Source bleed overlaps the fixed face anchors, avoiding vertical filter seams.
-                double left = Math.Sin(u * 1.9 + band.Y * 0.006) * 4.5 * Smooth((band.Y - 400) / 480.0);
-                double right = Math.Sin(u * 1.9 + band.Y * 0.006 + 1.5) * 4.5 * Smooth((band.Y - 790) / 480.0);
-                double leftScale = (leftAnchor - left) / leftAnchor;
-                double rightScale = (opened.PixelWidth - rightAnchor + right) / (opened.PixelWidth - rightAnchor);
-                dc.DrawImage(band.Left, new Rect(left, band.Y, (leftAnchor + 2) * leftScale, band.Height));
-                dc.DrawImage(band.Middle, new Rect(leftAnchor - 2, band.Y, rightAnchor - leftAnchor + 4, band.Height));
-                dc.DrawImage(band.Right, new Rect(rightAnchor - 2 * rightScale, band.Y, (opened.PixelWidth - rightAnchor + 2) * rightScale, band.Height));
+                // Short travelling rim reflection on the painted left horn.
+                double progress = (t - 2.68) / 2.03;
+                double fade = Smooth(progress * 4) * Smooth((1 - progress) * 3);
+                for (int i = 0; i < 26; i++)
+                {
+                    double s = progress * 1.27 - i * 0.011;
+                    if (s < 0 || s > 1) continue;
+                    double phase = s * (HornRim.Length - 1);
+                    int part = Math.Min(HornRim.Length - 2, (int)phase);
+                    Point point = HornRim[part] + (HornRim[part + 1] - HornRim[part]) * (phase - part);
+                    double x = point.X, y = point.Y;
+                    double a = fade * (1 - i / 26.0);
+                    if (i % 3 == 0) Bokeh(dc, x, y, 20, a * 0.35);
+                    dc.DrawEllipse(Alpha(0.58 * a, 180, 250, 255), null, new Point(x, y), 1.32, 1.75);
+                }
             }
         }
         private static Pen StrokePen(double opacity, byte r, byte g, byte b, double width)
@@ -651,9 +482,9 @@ namespace DragonLauncher
         {
             // The broad bloom is blurred separately. These narrow strokes keep
             // the moving head and its tapered wake crisp inside that light.
-            double width = surface ? 0.45 : 0.68;
+            double width = surface ? 0.50 : 0.94;
             dc.DrawGeometry(null, StrokePen(strength * 0.09, 42, 206, 250, 2.0), frame.Lines);
-            dc.DrawGeometry(null, StrokePen(strength * 0.76, 113, 231, 248, width), frame.Lines);
+            dc.DrawGeometry(null, StrokePen(strength * 0.93, 132, 235, 255, width), frame.Lines);
             dc.DrawGeometry(null, StrokePen(strength * 0.16, 41, 210, 255, 2.4), frame.Tail);
             dc.DrawGeometry(null, StrokePen(strength * 0.42, 166, 244, 255, width + 0.25), frame.Tail);
             dc.DrawGeometry(null, StrokePen(strength * 0.65, 203, 252, 255, width + 0.32), frame.Light);
@@ -690,165 +521,193 @@ namespace DragonLauncher
             dc.PushTransform(new TranslateTransform(rectangle.X, rectangle.Y));
             dc.PushTransform(new ScaleTransform(rectangle.Width / opened.PixelWidth, rectangle.Height / opened.PixelHeight));
             var lines = trace.GetFrame(progress); var surface = mesh.GetFrame(meshProgress);
+            // Taper contours at the same edge as the painted back hair.
+            var taper = new LinearGradientBrush { EndPoint = new Point(1, 0) };
+            taper.GradientStops.Add(new GradientStop(Colors.Transparent, 0));
+            taper.GradientStops.Add(new GradientStop(Colors.White, 0.14));
+            dc.PushOpacityMask(taper);
             PaintBloom(dc, lines, surface);
             PaintLightPaths(dc, surface, 0.38, true);
             PaintLightPaths(dc, lines, 1.0, false);
-            dc.Pop(); dc.Pop(); dc.Pop();
+            dc.Pop(); dc.Pop(); dc.Pop(); dc.Pop();
         }
+        private static double TraceProgress(double u) { return Clamp((u - 0.21) / 2.31); }
         public string LineSample(double seconds)
         {
-            var frame = trace.GetFrame(seconds * 8 / settings.Duration / 2.25);
+            var frame = trace.GetFrame(TraceProgress(seconds * 8 / settings.Duration));
             string heads = "";
             foreach (Point p in frame.Heads)
                 heads += String.Format(CultureInfo.InvariantCulture, " ({0:F1},{1:F1})", p.X, p.Y);
             return String.Format(CultureInfo.InvariantCulture, "time={0:F3}s; visibleCurves={1}; revealedLength={2:F1}/{3:F1}; travellingHeads={4}; straightSegments={6}; curvedSegments={7}; sourcePositions:{5}",
                 seconds, trace.StrokeCount, frame.RevealedLength, trace.TotalLength, frame.Heads.Length, heads, trace.StraightSegments, trace.CurvedSegments);
         }
+        private double FilmTime { get { return reducedMotion ? 7.75 : Time * 8 / settings.Duration; } }
         private double SceneOpacity(double u)
         {
-            return reducedMotion ? 1 : Ease(u / 0.20) * Clamp((8 - u) / 0.18);
+            // The launcher fades the live window. Never encode a black tail.
+            return reducedMotion ? 1 : Ease(u / 0.26);
         }
+        private double Material(double u) { return reducedMotion ? 1 : Smooth((u - 2.44) / 1.02); }
         private Rect CharacterRectangle(double u)
         {
-            double camera = Smooth((u - 0.1) / 2.7);
-            double height = 2670 - camera * 120;
-            double width = height * opened.PixelWidth / opened.PixelHeight;
-            double floatY = reducedMotion ? 0 : Math.Sin(u * 1.13) * 2.4;
-            return new Rect(430 - camera * 37 + Math.Sin(u * 0.6) * 1.4,
-                -650 - camera * 107 + floatY, width, height);
+            // Preserve aspect ratio. A single dolly move and a slow settling
+            // ease leave the camera entirely still across the player handoff.
+            double push = Smooth((u - 0.29) / 5.12);
+            double settle = Smooth((u - 5.53) / 1.93);
+            double scale = 0.881 + 0.147 * push - 0.022 * settle;
+            return new Rect(961 + 13 * push - 540 * scale,
+                339 - 18 * push - 645 * scale, 1024 * scale, 1536 * scale);
+        }
+        private static void Mist(DrawingContext dc, double x, double y, double width,
+            double height, byte a, byte r, byte g, byte b)
+        {
+            var glow = new RadialGradientBrush();
+            glow.GradientStops.Add(new GradientStop(Color.FromArgb(a, r, g, b), 0));
+            glow.GradientStops.Add(new GradientStop(Color.FromArgb(0, r, g, b), 1));
+            dc.DrawEllipse(glow, null, new Point(x, y), width, height);
+        }
+        private static void PaintSky(DrawingContext dc, double u)
+        {
+            // Depth comes from a pair of large defocused lights and small
+            // stars on slower paths. There is no wrap at the film boundary.
+            Mist(dc, 744, 314, 735, 661, 188, 18, 65, 86);
+            Mist(dc, 595, 579, 497, 394, 142, 52, 61, 106);
+            Mist(dc, 48, 182, 395, 336, 76, 12, 57, 70);
+            double brake = Clamp((u - 5.9) / 1.6);
+            double skyTime = Math.Min(5.9, u) + 1.6 * brake * (1 - 0.5 * brake);
+            for (int i = 0; i < 89; i++)
+            {
+                double x = 12 + ((i * 317 + 31 * i * i) % 1211) + 12 * Math.Sin(i * 7.2 + skyTime * 0.22);
+                double y = 13 + (83 * i * i + 399 * i) % 694 - skyTime * (1 + i % 3);
+                double pulse = 0.52 + 0.43 * Math.Sin(skyTime * (0.49 + 0.13 * (i % 6)) + i * 2.77);
+                if (i % 6 == 0)
+                    Bokeh(dc, x, y, 9 + i % 22, pulse * 0.23);
+                else if (i % 9 == 1) Star(dc, x, y, 2.1 + pulse * 2.58, 0.25 + pulse * 0.49);
+                else
+                {
+                    double radius = 0.49 + 0.23 * (i % 4);
+                    dc.DrawEllipse(Alpha(0.07 + pulse * 0.4, 167, 232, 248), null, new Point(x, y), radius, radius);
+                }
+            }
+        }
+        private static Point Flight(int i, double t)
+        {
+            double angle = i * 2.39996;
+            double x = 860 + Math.Cos(angle) * (768 + i % 4 * 70);
+            double y = 354 + Math.Sin(angle) * (367 + i % 5 * 43);
+            double endX = 893 + 235 * Math.Cos(angle * 2.8);
+            double endY = 300 + 224 * Math.Sin(angle * 1.87);
+            double bend = Math.Sin(t * Math.PI) * (92 + 18 * (i % 4));
+            return new Point(x + t * (endX - x) - bend * Math.Sin(angle),
+                y + t * (endY - y) + bend * Math.Cos(angle));
+        }
+        private static void PaintArrival(DrawingContext dc, double t)
+        {
+            if (t > 1.92) return;
+            for (int i = 0; i < 51; i++)
+            {
+                double p = (t + 0.18 - 0.073 * (i % 10)) / (0.90 + 0.09 * (i % 6));
+                if (p <= 0 || p >= 1) continue;
+                double f = Smooth(p);
+                double a = Math.Sin(p * Math.PI) * (0.45 + i % 4 * 0.14);
+                var at = Flight(i, f);
+                if (i % 3 != 0)
+                {
+                    for (int k = 1; k <= 8; k++)
+                    {
+                        double from = Smooth(Math.Max(0, p - k * 0.009));
+                        double to = Smooth(Math.Max(0, p - (k - 1) * 0.009));
+                        dc.DrawLine(StrokePen(a * (9 - k) / 13.0, 125, 228, 255, 0.85), Flight(i, from), Flight(i, to));
+                    }
+                }
+                Bokeh(dc, at.X, at.Y, 9 + i % 10, a * 0.7);
+                if (i % 5 == 1) Star(dc, at.X, at.Y, 6, a);
+                else dc.DrawEllipse(Alpha(a, 183, 249, 255), null, at, 1.4, 1.4);
+            }
         }
         protected override void OnRender(DrawingContext dc)
         {
             base.OnRender(dc);
-            double u = reducedMotion ? 5.4 : Time * 8 / settings.Duration;
+            double u = FilmTime;
             var screen = new Rect(0, 0, DesignWidth, DesignHeight);
-            dc.PushClip(new RectangleGeometry(screen, 10, 10));
-            dc.DrawRectangle(ColorBrush("#030A0D"), null, screen);
-            var wash = new RadialGradientBrush();
-            wash.GradientStops.Add(new GradientStop(Color.FromArgb(60, 5, 57, 68), 0));
-            wash.GradientStops.Add(new GradientStop(Colors.Transparent, 1));
-            dc.DrawEllipse(wash, null, new Point(927, 320), 620, 560);
-            double opacity = SceneOpacity(u);
-            dc.PushOpacity(opacity);
-            for (int i = 0; i < 48; i++)
-            {
-                double x = 26 + (i * 173 % 1220);
-                double y = 70 + (i * 89 % 443);
-                double travel = reducedMotion ? 0 : (u * (7 + i % 4)) % 58;
-                dc.DrawLine(new Pen(Alpha(0.013 + i % 3 * 0.005, 79, 162, 164), 1), new Point(x, 40), new Point(x, 690));
-                dc.DrawLine(new Pen(Alpha(0.10 + i % 4 * 0.017, 50, 158, 156), 0.9), new Point(x, y + travel), new Point(x, y + travel + 20 + i % 16));
-            }
-            for (int column = 0; column < 26; column++)
-            {
-                double x = 57 + column * 43;
-                double scroll = (u * (29 + column % 5 * 5) + column * 47) % 36;
-                for (int row = 0; row < 20; row++)
-                {
-                    double y = 35 + row * 35 + scroll;
-                    dc.PushTransform(new TranslateTransform(x, y));
-                    dc.DrawGeometry(Alpha(0.035 + ((column * 7 + row * 3) % 9) * 0.004, 56, 142, 128), null,
-                        rainGlyphs[(column * 3 + row * 7) % rainGlyphs.Length]);
-                    dc.Pop();
-                }
-            }
-            for (int i = 0; i < 21; i++)
-            {
-                double x = 35 + (i * 151 % 1190);
-                double y = 34 + ((i * 127 + u * (3 + i % 6)) % 650);
-                double brightness = 0.17 + 0.13 * Math.Sin(u * 1.1 + i * 0.7);
-                Bokeh(dc, x, y, 6 + i % 14, brightness);
-            }
+            dc.PushClip(new RectangleGeometry(screen));
+            dc.DrawRectangle(ColorBrush("#05111F"), null, screen);
+            dc.PushOpacity(SceneOpacity(u));
+            PaintSky(dc, u);
+            PaintArrival(dc, u);
             Rect characterRect = CharacterRectangle(u);
             double awaken = EyeOpening(u);
             if (reducedMotion) awaken = 1;
             if (EyeOpennessOverride.HasValue) awaken = Clamp(EyeOpennessOverride.Value);
-            double material = reducedMotion ? 1 : Smooth((u - 2.25) / 1.0);
+            double material = Material(u);
             if (material > 0 && !waitingEffectsTime.HasValue)
             {
                 dc.PushOpacity(material);
-                PaintPortrait(dc, characterRect, awaken);
+                PaintPortrait(dc, characterRect, awaken, PortraitPose.At(u, u, reducedMotion));
                 dc.Pop();
             }
             if (material < 1)
             {
                 PaintWireframe(dc, characterRect, (1 - material) * Ease(u / 0.3),
-                    Clamp(u / 2.25), Clamp((u - 0.95) / 1.30));
+                    TraceProgress(u), Clamp((u - 1.16) / 1.36));
             }
-            if (!waitingEffectsTime.HasValue) PaintForeground(dc, u, screen);
+            if (!waitingEffectsTime.HasValue)
+            {
+                PaintForeground(dc, u, screen);
+                PaintTitleLights(dc, u);
+            }
             dc.Pop(); dc.Pop();
         }
         private void PaintForeground(DrawingContext dc, double u, Rect screen)
         {
-            // Slowly moving light across the foreground adds depth while the face remains anchored.
-            if (u > 3.7)
-            {
-                double breathing = 0.06 + 0.025 * Math.Sin(u * 1.6);
-                Bokeh(dc, 1125, 367, 165, breathing);
-            }
-            var darken = new LinearGradientBrush();
-            darken.StartPoint = new Point(0, 0); darken.EndPoint = new Point(1, 0);
-            darken.GradientStops.Add(new GradientStop(Color.FromArgb(95, 0, 6, 9), 0));
-            darken.GradientStops.Add(new GradientStop(Color.FromArgb(25, 0, 6, 9), 0.56));
-            darken.GradientStops.Add(new GradientStop(Colors.Transparent, 0.8));
-            dc.DrawRectangle(darken, null, screen);
-            Cross(dc, 35, 33, 5, 0.85);
-            Text(dc, "Codex", 53, 24, 18, "#D6E7E7", true);
-            dc.DrawLine(new Pen(Alpha(0.36, 169, 209, 211), 0.7), new Point(130, 34), new Point(469, 34));
-            Cross(dc, 478, 34, 4, 0.65);
-            Text(dc, "SILVER DRAGON / PERSONAL EDITION", 34, 55, 9, "#768E94", true);
-            Text(dc, "01  WIREFRAME", 35, 115, 9.5, u < 2.25 ? "#A0E7EA" : "#4A646B", true);
-            Text(dc, "02  MATERIALIZE", 35, 132, 9.5, u >= 2.25 && u < 3.25 ? "#A0E7EA" : "#4A646B", true);
-            Text(dc, "03  AWAKEN", 35, 149, 9.5, u >= 3.25 ? "#A0E7EA" : "#4A646B", true);
-            dc.DrawLine(new Pen(ColorBrush("#47C9C5"), 2), new Point(35, 164), new Point(35 + 43 * Clamp(u / 4.5), 164));
-            double titleEnter = Smooth((u - 3.0) / 1.0);
-            dc.PushOpacity(titleEnter);
-            dc.PushClip(new RectangleGeometry(new Rect(60, 240, 520 * titleEnter, 174)));
-            dc.DrawGeometry(null, StrokePen(0.045, 38, 192, 209, 8), titleGlyph);
-            dc.DrawGeometry(null, StrokePen(0.12, 76, 216, 230, 3.0), titleGlyph);
-            dc.DrawGeometry(null, StrokePen(0.78, 147, 234, 241, 0.65), titleGlyph);
-            dc.PushOpacity(Smooth((u - 4.0) / 0.75));
+            // A soft crest behind the silhouette ties the last materialisation
+            // highlight to the voice, then settles before the handoff.
+            double flash = Math.Exp(-Math.Pow((u - 3.28) / 0.36, 2));
+            double welcome = Math.Exp(-Math.Pow((u - 6.03) / 0.37, 2));
+            Bokeh(dc, 646, 140, 212, 0.074 + 0.32 * flash + 0.13 * welcome);
+            Mist(dc, 525, 476, 262, 254, (byte)(23 + 50 * flash + 15 * welcome), 90, 146, 252);
+            var shade = new LinearGradientBrush { EndPoint = new Point(1, 0) };
+            shade.GradientStops.Add(new GradientStop(Color.FromArgb(40, 2, 9, 22), 0));
+            shade.GradientStops.Add(new GradientStop(Color.FromArgb(15, 5, 12, 27), 0.4));
+            shade.GradientStops.Add(new GradientStop(Color.FromArgb(0, 8, 17, 39), 0.59));
+            dc.DrawRectangle(shade, null, screen);
+
+            dc.PushOpacity(Smooth(u / 0.91));
+            dc.DrawEllipse(null, StrokePen(0.5, 137, 222, 246, 0.86), new Point(92, 62), 10.6, 10.6);
+            Star(dc, 92, 62, 15.3, 0.96);
+            Star(dc, 101.8, 54, 3.8, 0.95);
+            dc.DrawGeometry(Alpha(0.81, 186, 227, 246), null, editionGlyph);
+            dc.Pop();
+
+            double enter = Smooth((u - 2.69) / 1.02);
+            dc.PushOpacity(enter);
+            dc.PushTransform(new RotateTransform(-10, 282, 315));
+            dc.DrawEllipse(null, StrokePen(0.21, 135, 217, 244, 0.9), new Point(282, 315), 248, 53);
+            dc.Pop();
+            dc.PushClip(new RectangleGeometry(new Rect(57, 223, 465 * Ease((u - 2.69) / 1.26), 172)));
+            dc.PushTransform(new TranslateTransform(0, 8 * (1 - enter)));
+            dc.DrawGeometry(null, StrokePen(0.05, 71, 204, 240, 5.0), titleGlyph);
+            dc.DrawGeometry(null, StrokePen(0.81, 162, 238, 250, 0.89), titleGlyph);
+            dc.PushOpacity(Smooth((u - 3.44) / 0.95));
             dc.DrawGeometry(displayFill, null, titleGlyph);
-            dc.PushClip(titleGlyph);
-            double lightX = reducedMotion ? 280 : 70 + (u - 4) * 180;
-            var glint = new LinearGradientBrush();
-            glint.GradientStops.Add(new GradientStop(Colors.Transparent, 0));
-            glint.GradientStops.Add(new GradientStop(Color.FromArgb(80, 239, 255, 255), 0.5));
-            glint.GradientStops.Add(new GradientStop(Colors.Transparent, 1));
-            dc.DrawRectangle(glint, null, new Rect(lightX, 240, 52, 174));
-            dc.Pop(); dc.Pop();
-            dc.Pop(); dc.Pop();
-            double message = Smooth((u - 4.0) / 0.75);
+            dc.Pop(); dc.Pop(); dc.Pop(); dc.Pop();
+
+            double message = Smooth((u - 4.36) / 0.92);
             dc.PushOpacity(message);
-            dc.DrawGeometry(null, StrokePen(0.045, 38, 192, 209, 3), greetingGlyph);
-            dc.DrawGeometry(null, StrokePen(0.12, 76, 216, 230, 1.1), greetingGlyph);
-            dc.DrawGeometry(null, StrokePen(0.55, 147, 234, 241, 0.35), greetingGlyph);
-            dc.DrawGeometry(displayFill, null, greetingGlyph);
-            dc.PushOpacity(0.68 * Smooth((u - 4.15) / 0.75));
-            dc.DrawGeometry(displayFill, null, englishGlyph);
+            dc.PushTransform(new TranslateTransform(0, (1 - message) * 7));
+            dc.DrawGeometry(ColorBrush("#E5F6FD"), null, greetingGlyph);
+            dc.PushOpacity(Smooth((u - 4.63) / 0.9));
+            dc.DrawGeometry(ColorBrush("#91BDCE"), null, englishGlyph);
             dc.Pop();
-            var rule = new LinearGradientBrush();
-            rule.GradientStops.Add(new GradientStop(Color.FromArgb(165, 106, 229, 216), 0));
-            rule.GradientStops.Add(new GradientStop(Color.FromArgb(50, 100, 196, 218), 0.6));
-            rule.GradientStops.Add(new GradientStop(Colors.Transparent, 1));
-            dc.DrawRectangle(rule, null, new Rect(82, 415, 463, 0.8));
-            dc.DrawLine(StrokePen(0.75, 102, 223, 214, 1.6), new Point(82, 413), new Point(112, 413));
-            Cross(dc, 82, 447, 2.6, 0.72);
-            dc.Pop();
-            var ellipse = new Pen(Alpha(0.13, 158, 217, 219), 0.8);
-            dc.PushTransform(new RotateTransform(-14, 315, 365));
-            dc.DrawEllipse(null, ellipse, new Point(315, 365), 274, 53);
-            dc.Pop();
-            if (!waitingEffectsTime.HasValue) DrawOrbitLight(dc, u * 0.9);
-            Text(dc, Launching ? "正在打开 Codex…" : u < 2.25 ? "正在描绘龙娘轮廓…" : u < 3.25 ? "正在让角色显影…" : u < 4.75 ? "龙娘正在苏醒…" : "准备出发。", 82, 559, 12, "#77B5B5", false);
-            Text(dc, "QHD / " + settings.FrameRate + " FPS", 35, 669, 9, "#708C92", true);
-            Text(dc, Launching ? "ESC 跳过动画 · Codex 继续启动" : "ESC 关闭预览", 237, 666, 11, "#6C878D", false);
-            double progress = Clamp(Time / settings.Duration);
-            dc.DrawLine(new Pen(Alpha(0.17, 104, 186, 190), 1), new Point(35, 697), new Point(562, 697));
-            dc.DrawLine(new Pen(Alpha(0.70, 92, 206, 205), 1.5), new Point(35, 697), new Point(35 + 527 * progress, 697));
-            Text(dc, ((int)(progress * 100)).ToString("D2") + "%", 577, 689, 9, "#708C92", true);
-            Cross(dc, 1250, 677, 4, 0.35);
-            for (int y = 0; y < DesignHeight; y += 3)
-                dc.DrawLine(new Pen(Alpha(0.014, 3, 6, 9), 0.6), new Point(0, y), new Point(DesignWidth, y));
+            double reach = Smooth((u - 4.75) / 1.05);
+            double end = 301 + 98 * reach;
+            var rule = new LinearGradientBrush { EndPoint = new Point(1, 0) };
+            rule.GradientStops.Add(new GradientStop(Color.FromArgb(165, 143, 225, 255), 0));
+            rule.GradientStops.Add(new GradientStop(Color.FromArgb(68, 112, 212, 249), 1));
+            dc.DrawRectangle(rule, null, new Rect(301, 436.5, 98 * reach, 0.94));
+            Bokeh(dc, end, 437, 11 + welcome * 18, 0.27 + 0.38 * welcome);
+            Star(dc, end, 437, 5.4 + welcome * 4.7, reach);
+            dc.Pop(); dc.Pop();
         }
     }
 }

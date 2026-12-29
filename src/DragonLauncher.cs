@@ -154,7 +154,6 @@ namespace DragonLauncher
         {
             scene = graphic; settings = config; preview = onlyPreview; startup = coordinator; reducedMotion = reduced;
             waitingPreview = waitingOnly;
-            scene.Launching = !preview;
             Title = "GPT 龙娘 · Codex 启动";
             Width = Math.Min(Scene.DesignWidth, SystemParameters.WorkArea.Width * 0.9);
             Height = Width * Scene.DesignHeight / Scene.DesignWidth;
@@ -164,7 +163,10 @@ namespace DragonLauncher
             WindowStyle = WindowStyle.None; ResizeMode = ResizeMode.NoResize;
             AllowsTransparency = true; Background = Brushes.Transparent;
             Topmost = true; ShowInTaskbar = false;
-            Content = new System.Windows.Controls.Viewbox { Child = scene, Stretch = Stretch.Uniform };
+            var panel = new System.Windows.Controls.Grid { Width = Scene.DesignWidth, Height = Scene.DesignHeight };
+            panel.Children.Add(scene);
+            panel.Children.Add(FilmSplash.SkipHint(preview, 1));
+            Content = new System.Windows.Controls.Viewbox { Child = panel, Stretch = Stretch.Uniform };
             ContentRendered += delegate { stopwatch.Start(); CompositionTarget.Rendering += Tick; Activate(); };
             Closed += delegate { done = true; CompositionTarget.Rendering -= Tick; stopwatch.Stop(); if (exitTransition != null) { exitTransition.Dispose(); exitTransition = null; } };
             PreviewKeyDown += delegate(object sender, KeyEventArgs e)
@@ -183,9 +185,8 @@ namespace DragonLauncher
             if (waitingPreview || (!preview && elapsed >= settings.TailHoldTime))
             {
                 double waitingElapsed = waitingPreview ? elapsed : elapsed - settings.TailHoldTime;
-                scene.EyeOpennessOverride = WaitingTail.Openness(waitingElapsed, settings, reducedMotion);
-                scene.InvalidateVisual();
-                scene.SetWaitingEffectsTime(reducedMotion ? 0 : waitingElapsed);
+                scene.SetWaitingEffectsTime(reducedMotion ? 0 : waitingElapsed,
+                    openness: WaitingTail.Openness(waitingElapsed, settings, reducedMotion));
             }
             if (stopwatch.Elapsed.TotalSeconds >= (waitingPreview ? 16 : settings.Duration))
             {
@@ -306,7 +307,7 @@ namespace DragonLauncher
                     else if (eyeTest)
                     {
                         for (int i = 0; i <= 12; i++)
-                            SaveFrame(scene, (3.25 + i * 0.125) * config.Duration / 8, Path.Combine(folder, "eye-" + i.ToString("D2") + ".png"));
+                            SaveFrame(scene, (3.35 + i * 0.125) * config.Duration / 8, Path.Combine(folder, "eye-" + i.ToString("D2") + ".png"));
                         File.WriteAllText(Path.Combine(folder, "result.txt"), "PASS: 13 samples across the complete eyelid motion rendered for visual inspection. App activation was not executed.");
                     }
                     else if (selfTest)
@@ -320,7 +321,7 @@ namespace DragonLauncher
                     {
                         int frames = (int)Math.Ceiling(config.Duration * config.FrameRate);
                         for (int i = 0; i < frames; i++) SaveFrame(scene, i / (double)config.FrameRate, Path.Combine(folder, "frame-" + i.ToString("D4") + ".png"));
-                        SaveFrame(scene, config.Duration * 0.7, Path.Combine(folder, "poster.png"));
+                        SaveFrame(scene, config.Duration * 0.835, Path.Combine(folder, "poster.png"));
                     }
                     return 0;
                 }
