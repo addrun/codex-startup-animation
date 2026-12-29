@@ -45,7 +45,6 @@ try{
     $launcher=Join-Path $folder 'Start-Codex-Dragon.exe';$target=Join-Path $folder 'PageTarget.exe';$control=Join-Path $folder 'control.txt';$marker=Join-Path $folder 'target.tsv'
     Copy-Item -LiteralPath (Join-Path $projectRoot 'Start-Codex-Dragon.exe') -Destination $launcher
     Copy-Item -LiteralPath $targetBuild -Destination $target
-    Copy-Item -LiteralPath (Join-Path $projectRoot 'assets\dragon-eye-motion.png') -Destination (Join-Path $folder 'assets')
     [xml]$config=Get-Content -LiteralPath (Join-Path $projectRoot 'launcher.config.xml') -Raw -Encoding UTF8
     # InnerText handles path strings returned by Join-Path consistently in
     # Windows PowerShell 5.1 and PowerShell 7.
@@ -53,8 +52,8 @@ try{
     $config.SelectSingleNode('/launcher/executablePath').InnerText=[string]$target
     $config.SelectSingleNode('/launcher/executableArguments').InnerText='--must-not-activate'
     $config.SelectSingleNode('/launcher/videoFile').InnerText=[string](Join-Path $projectRoot 'output\gpt-dragon-cinematic-2k-60fps.mp4')
-    $config.SelectSingleNode('/launcher/characterImage').InnerText=[string](Join-Path $projectRoot 'assets\dragon-cinematic-open.png')
-    $config.SelectSingleNode('/launcher/closedEyeImage').InnerText=[string](Join-Path $projectRoot 'assets\dragon-cinematic-closed.png')
+    $config.SelectSingleNode('/launcher/characterImage').InnerText=[string](Join-Path $projectRoot 'assets\dragon-starfall-open.png')
+    $config.SelectSingleNode('/launcher/closedEyeImage').InnerText=[string](Join-Path $projectRoot 'assets\dragon-starfall-closed.png')
     $config.SelectSingleNode('/launcher/soundFile').InnerText=[string]$(if($case -eq 'missing-audio'){Join-Path $folder 'absent.wav'}else{$silent})
     $config.SelectSingleNode('/launcher/soundEnabled').InnerText=$(if($case -eq 'silent'){'false'}else{'true'})
     $config.SelectSingleNode('/launcher/soundVolume').InnerText=$(if($case -eq 'zero'){'0'}else{'0.44'})

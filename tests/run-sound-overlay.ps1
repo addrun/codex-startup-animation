@@ -93,14 +93,13 @@ function New-SoundScenario {
     }
     $assets = Join-Path $folder 'assets'
     New-Item -ItemType Directory -Path $assets | Out-Null
-    Copy-Item -LiteralPath (Join-Path $projectRoot 'assets\dragon-eye-motion.png') -Destination $assets
     $xml = [xml]'<launcher />'
     $values = [ordered]@{
         durationSeconds = '8.0'; frameRate = '60'
         videoFile = (Join-Path $projectRoot 'output\gpt-dragon-cinematic-2k-60fps.mp4')
         appUserModelId = ''; executablePath = $target; executableArguments = '--unexpected-activation'
-        characterImage = (Join-Path $projectRoot 'assets\dragon-cinematic-open.png')
-        closedEyeImage = (Join-Path $projectRoot 'assets\dragon-cinematic-closed.png')
+        characterImage = (Join-Path $projectRoot 'assets\dragon-starfall-open.png')
+        closedEyeImage = (Join-Path $projectRoot 'assets\dragon-starfall-closed.png')
         respectReducedMotion = 'false'; preferDetailTextures = 'false'
         soundEnabled = 'true'; soundVolume = '0.44'; soundFile = $silentPath
         startupTimeoutSeconds = $Timeout.ToString([Globalization.CultureInfo]::InvariantCulture)

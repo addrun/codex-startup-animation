@@ -22,14 +22,13 @@ $compileTarget += Join-Path $PSScriptRoot 'FakeTarget.cs'
 if ($LASTEXITCODE -ne 0) { throw 'Fake target build failed.' }
 foreach ($name in @('Watch-Codex-Dragon.exe','Start-Codex-Dragon.exe')) { Copy-Item -LiteralPath (Join-Path $projectRoot $name) -Destination $runRoot }
 New-Item -ItemType Directory -Path (Join-Path $runRoot 'assets') -Force | Out-Null
-Copy-Item -LiteralPath (Join-Path $projectRoot 'assets\dragon-eye-motion.png') -Destination (Join-Path $runRoot 'assets')
 [xml]$config = Get-Content -LiteralPath (Join-Path $projectRoot 'launcher.config.xml') -Raw -Encoding UTF8
 $config.launcher.appUserModelId = ''
 $config.launcher.executablePath = $targetExe
 $config.launcher.executableArguments = '--unexpected-activation'
 $config.launcher.videoFile = Join-Path $projectRoot 'output\gpt-dragon-cinematic-2k-60fps.mp4'
-$config.launcher.characterImage = Join-Path $projectRoot 'assets\dragon-cinematic-open.png'
-$config.launcher.closedEyeImage = Join-Path $projectRoot 'assets\dragon-cinematic-closed.png'
+$config.launcher.characterImage = Join-Path $projectRoot 'assets\dragon-starfall-open.png'
+$config.launcher.closedEyeImage = Join-Path $projectRoot 'assets\dragon-starfall-closed.png'
 $config.launcher.startupTimeoutSeconds = '5'
 $config.Save((Join-Path $runRoot 'launcher.config.xml'))
 $watchExe = Join-Path $runRoot 'Watch-Codex-Dragon.exe'

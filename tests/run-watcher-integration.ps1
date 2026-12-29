@@ -46,8 +46,8 @@ $config.SelectSingleNode('/launcher/appUserModelId').InnerText = ''
 $config.SelectSingleNode('/launcher/executablePath').InnerText = $fixture
 $config.SelectSingleNode('/launcher/executableArguments').InnerText = '--this-must-never-be-used'
 $config.SelectSingleNode('/launcher/videoFile').InnerText = Join-Path $projectRoot 'output\gpt-dragon-cinematic-2k-60fps.mp4'
-$config.SelectSingleNode('/launcher/characterImage').InnerText = Join-Path $projectRoot 'assets\dragon-cinematic-open.png'
-$config.SelectSingleNode('/launcher/closedEyeImage').InnerText = Join-Path $projectRoot 'assets\dragon-cinematic-closed.png'
+$config.SelectSingleNode('/launcher/characterImage').InnerText = Join-Path $projectRoot 'assets\dragon-starfall-open.png'
+$config.SelectSingleNode('/launcher/closedEyeImage').InnerText = Join-Path $projectRoot 'assets\dragon-starfall-closed.png'
 $config.SelectSingleNode('/launcher/startupTimeoutSeconds').InnerText = '3'
 $config.Save((Join-Path $runRoot 'launcher.config.xml'))
 $results = [Collections.Generic.List[object]]::new()
@@ -91,9 +91,6 @@ function Set-Control([string]$Command) {
     if (-not (Wait-Condition { (Get-Content -LiteralPath $marker -ErrorAction SilentlyContinue) -match ("command_" + $Command) })) { throw 'Fixture control not received' }
 }
 try {
-    $atlasFolder = Join-Path $runRoot 'assets'
-    New-Item -ItemType Directory -Path $atlasFolder -Force | Out-Null
-    Copy-Item -LiteralPath (Join-Path $projectRoot 'assets\dragon-eye-motion.png') -Destination $atlasFolder
     $config.SelectSingleNode('/launcher/startupTimeoutSeconds').InnerText = '14'
     $config.Save((Join-Path $runRoot 'launcher.config.xml'))
     $tailObserver = Start-Owned $launcher '--observe --startup-test --media-fixture'

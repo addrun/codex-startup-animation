@@ -6,8 +6,8 @@
   <appUserModelId>OpenAI.Codex_2p2nqsd0c76g0!App</appUserModelId>
   <executablePath></executablePath>
   <executableArguments></executableArguments>
-  <characterImage>assets/dragon-cinematic-open.png</characterImage>
-  <closedEyeImage>assets/dragon-cinematic-closed.png</closedEyeImage>
+  <characterImage>assets/dragon-starfall-open.png</characterImage>
+  <closedEyeImage>assets/dragon-starfall-closed.png</closedEyeImage>
   <respectReducedMotion>true</respectReducedMotion>
   <preferDetailTextures>true</preferDetailTextures>
   <soundEnabled>true</soundEnabled>

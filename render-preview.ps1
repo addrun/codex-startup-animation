@@ -19,7 +19,7 @@ if ($process.ExitCode -ne 0) { throw '逐帧渲染失败，请查看 output/laun
 $frameCount = (Get-ChildItem -LiteralPath $frameRoot -Filter 'frame-*.png').Count
 if ($frameCount -ne $expectedFrames) { throw ('帧数错误：' + $frameCount + '，期望：' + $expectedFrames) }
 $moviePath = Join-Path $projectRoot 'output/gpt-dragon-cinematic-2k-60fps.mp4'
-& ffmpeg -hide_banner -loglevel error -y -framerate 60 -i (Join-Path $frameRoot 'frame-%04d.png') -frames:v $expectedFrames -vf 'scale=out_color_matrix=bt709' -c:v libx264 -preset slow -crf 16 -pix_fmt yuv420p -colorspace bt709 -color_primaries bt709 -color_trc bt709 -r 60 -movflags +faststart $moviePath
+& ffmpeg -hide_banner -loglevel error -y -framerate 60 -i (Join-Path $frameRoot 'frame-%04d.png') -frames:v $expectedFrames -vf 'scale=out_color_matrix=bt709' -c:v libx264 -preset slow -crf 14 -tune animation -pix_fmt yuv420p -colorspace bt709 -color_primaries bt709 -color_trc bt709 -r 60 -movflags +faststart $moviePath
 if ($LASTEXITCODE -ne 0) { throw 'FFmpeg 编码失败。' }
 Copy-Item -LiteralPath (Join-Path $frameRoot 'poster.png') -Destination (Join-Path $projectRoot 'output/gpt-dragon-cinematic-2k-60fps-poster.png')
 $probeOutput = & ffprobe -v error -count_frames -select_streams v:0 -show_entries stream=width,height,r_frame_rate,avg_frame_rate,nb_read_frames,duration -of json $moviePath

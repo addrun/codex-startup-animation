@@ -133,7 +133,11 @@ namespace DragonLauncher
                 Focusable = false
             };
             surface.Children.Add(cancel);
-            surface.Children.Add(SkipHint(onlyPreview, scale));
+            surface.Children.Add(new Viewbox {
+                IsHitTestVisible = false, Stretch = Stretch.Uniform,
+                Child = new Grid { Width = Scene.DesignWidth, Height = Scene.DesignHeight,
+                    Children = { SkipHint(onlyPreview, 1) } }
+            });
             Content = surface;
 
             watchdog = new DispatcherTimer(DispatcherPriority.Background);
@@ -310,13 +314,13 @@ namespace DragonLauncher
         }
 
         // UI belongs to the live surface, including during the video-to-tail
-        // blend. The exported movie contains neither controls nor a status bar.
+        // blend. The progress rail belongs to the art. Skip and close remain native.
         internal static FrameworkElement SkipHint(bool preview, double scale)
         {
             var hint = new StackPanel {
                 Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Left,
                 VerticalAlignment = VerticalAlignment.Bottom, IsHitTestVisible = false,
-                Margin = new Thickness(83 * scale, 0, 0, 48 * scale)
+                Margin = new Thickness(231 * scale, 0, 0, 50 * scale)
             };
             var ink = new SolidColorBrush(Color.FromRgb(160, 195, 212));
             hint.Children.Add(new Border {

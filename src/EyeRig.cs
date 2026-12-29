@@ -1,59 +1,108 @@
 using System;
-using System.IO;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 
 namespace DragonLauncher
 {
-    // Aligned eyelid poses retain the iris and foreground hair at their original size.
-    public sealed class EyeRig
+    // A moving lash over a stationary iris. Each column follows its own
+    // upper-lid arc. Never rescale the iris or accumulate past frame pixels.
+    internal sealed class EyeRig
     {
-        private const int Columns = 11, PatchWidth = 214, PatchHeight = 132;
-        private readonly uint[] pixels;
-        private readonly int atlasWidth;
-        private readonly int[] feather = new int[PatchWidth * PatchHeight];
+        internal const int Left = 785, Top = 464, Right = 1141, Bottom = 665;
+        private const int Width = Right - Left, Height = Bottom - Top;
+        private const int Stride = StarfallArt.Size;
+        private readonly uint[] closed = new uint[Width * Height], half = new uint[Width * Height];
+        private readonly double[] high = new double[Width], low = new double[Width], mid = new double[Width];
+        private readonly int[] edges = new int[Width * Height];
+        private static readonly int[] Knots = {
+            785, 810, 840, 865, 884, 905, 925, 945, 965, 985, 1005, 1025, 1045, 1065, 1085, 1105, 1125, 1141
+        };
+        private static readonly int[] OpenArc = {
+            575, 575, 574, 570, 565, 555, 545, 540, 536, 534, 533, 534, 538, 544, 550, 558, 568, 571
+        };
+        private static readonly int[] MidArc = {
+            585, 586, 588, 586, 581, 578, 575, 573, 572, 571, 570, 569, 568, 568, 570, 573, 575, 576
+        };
+        private static readonly int[] ShutArc = {
+            589, 589, 594, 596, 594, 594, 597, 600, 604, 605, 605, 602, 596, 588, 581, 576, 576, 577
+        };
 
-        public EyeRig(string root, bool preferDetailTextures = true)
+        private static double S(double x) { x = Math.Max(0, Math.Min(1, x)); return x * x * (3 - 2 * x); }
+        internal static double Edge(int x, int y)
         {
-            string path = Scene.ResolveTexturePath(root, Path.Combine("assets", "dragon-eye-motion.png"), preferDetailTextures);
-            if (!File.Exists(path)) throw new FileNotFoundException("缺少睁眼动画图集，请保留 assets/dragon-eye-motion.png。", path);
-            var atlas = new BitmapImage(); atlas.BeginInit(); atlas.CacheOption = BitmapCacheOption.OnLoad;
-            atlas.UriSource = new Uri(path); atlas.EndInit(); atlas.Freeze();
-            atlasWidth = atlas.PixelWidth;
-            if (atlasWidth != Columns * PatchWidth * 2 || atlas.PixelHeight != Columns * PatchHeight)
-                throw new InvalidDataException("睁眼动画图集尺寸应为 4708 × 1452。");
-            pixels = new uint[atlas.PixelWidth * atlas.PixelHeight];
-            new FormatConvertedBitmap(atlas, PixelFormats.Pbgra32, null, 0).CopyPixels(pixels, atlasWidth * 4, 0);
-            for (int y = 0; y < PatchHeight; y++)
-                for (int x = 0; x < PatchWidth; x++)
-                    feather[y * PatchWidth + x] = (int)Math.Round(256 *
-                        Smooth(Math.Min(x, PatchWidth - 1 - x) / 10.0) * Smooth(Math.Min(y, PatchHeight - 1 - y) / 10.0));
+            return S(Math.Min(x - Left, Right - 1 - x) / 17.0)
+                * S(Math.Min(y - Top, Bottom - 1 - y) / 24.0);
         }
-        private static double Smooth(double x) { x = Math.Max(0, Math.Min(1, x)); return x * x * (3 - 2 * x); }
-        // Install eyelids into the undecorated key art before drawing the
-        // moving forelocks. Always blend against the immutable plate, so a
-        // blink cannot accumulate dark seams around the two atlas patches.
-        internal void Compose(uint[] plate, uint[] source, uint[] result, int width, int frame)
+
+        public EyeRig(BitmapSource shut, BitmapSource middle)
         {
-            for (int eye = 0; eye < 2; eye++)
+            var image = new FormatConvertedBitmap(shut, PixelFormats.Pbgra32, null, 0);
+            image.CopyPixels(new System.Windows.Int32Rect(Left, Top, Width, Height), closed, Width * 4, 0);
+            var partial = new FormatConvertedBitmap(middle, PixelFormats.Pbgra32, null, 0);
+            partial.CopyPixels(new System.Windows.Int32Rect(Left, Top, Width, Height), half, Width * 4, 0);
+            int knot = 0;
+            for (int x = 0; x < Width; x++)
             {
-                int originX = frame % Columns * PatchWidth * 2 + eye * PatchWidth;
-                int originY = frame / Columns * PatchHeight;
-                int dest = eye == 0 ? 606 * width + 326 : 548 * width + 549;
-                for (int y = 0; y < PatchHeight; y++)
+                int px = Left + x;
+                while (px > Knots[knot + 1]) knot++;
+                double p = (px - Knots[knot]) / (double)(Knots[knot + 1] - Knots[knot]);
+                high[x] = OpenArc[knot] + (OpenArc[knot + 1] - OpenArc[knot]) * p - Top;
+                mid[x] = MidArc[knot] + (MidArc[knot + 1] - MidArc[knot]) * p - Top;
+                low[x] = ShutArc[knot] + (ShutArc[knot + 1] - ShutArc[knot]) * p - Top;
+                for (int y = 0; y < Height; y++)
+                    edges[y * Width + x] = (int)Math.Round(256 * Edge(px, Top + y));
+            }
+        }
+
+        private static uint Vertical(uint[] buffer, int col, int stride, double y)
+        {
+            y = Math.Max(0, Math.Min(Height - 1.001, y));
+            int row = (int)y;
+            int i = row * stride + col;
+            return PortraitRig.Blend(buffer[i], buffer[i + stride], (int)((y - row) * 256 + 0.5));
+        }
+
+        internal void Compose(uint[] open, uint[] source, uint[] result, int frame)
+        {
+            int start = Top * Stride + Left;
+            if (frame == 0 || frame == 120)
+            {
+                uint[] key = frame == 0 ? closed : open;
+                for (int row = 0; row < Height; row++)
+                    Array.Copy(key, frame == 0 ? row * Width : start + row * Stride, source, start + row * Stride, Width);
+            }
+            else
+            {
+                bool early = frame < 60;
+                double f = (frame % 60) / 60.0;
+                double weight = S(f);
+                for (int x = 0; x < Width; x++)
                 {
-                    int atlas = (originY + y) * atlasWidth + originX;
-                    int start = dest + y * width;
-                    for (int x = 0; x < PatchWidth; x++)
+                    double from = early ? low[x] : mid[x], to = early ? mid[x] : high[x];
+                    double delta = from - to;
+                    double blend = S((x + Left - 886) / 46.0) * S((1106 - x - Left) / 40.0);
+                    double lid = from - f * delta;
+                    for (int y = 0; y < Height; y++)
                     {
-                        int coverage = feather[y * PatchWidth + x];
-                        uint pixel = pixels[atlas + x];
-                        source[start + x] = coverage == 256 ? pixel :
-                            PortraitRig.Blend(plate[start + x], pixel, coverage);
+                        int k = y * Width + x, i = start + y * Stride + x;
+                        double d = y - lid;
+                        // The lower lid and cornea do not move with the lash.
+                        // Below the lash, expose the original iris directly.
+                        double clear = S((d - 7) / 10) * blend;
+                        double reveal = clear * (early ? S(f / 0.67) : 1.0);
+                        double follow = S(y / (lid - 13)) * S((Height - y) / (Height - lid - 10));
+                        double below = (1 - clear) * follow;
+                        uint a = Vertical(early ? closed : half, x, Width, y + f * delta * below);
+                        uint b = early ? Vertical(half, x, Width, y - (1 - f) * delta * below) :
+                            Vertical(open, start + x, Stride, y - (1 - f) * delta * below);
+                        uint color = PortraitRig.Blend(a, b, (int)(weight * 256 + 0.5));
+                        color = PortraitRig.Blend(color, open[i], (int)(reveal * 256 + 0.5));
+                        source[i] = PortraitRig.Blend(open[i], color, edges[k]);
                     }
-                    Array.Copy(source, start, result, start, PatchWidth);
                 }
             }
+            for (int y = 0; y < Height; y++)
+                Array.Copy(source, start + y * Stride, result, start + y * Stride, Width);
         }
     }
 }

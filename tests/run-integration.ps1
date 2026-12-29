@@ -40,10 +40,6 @@ function New-Scenario {
     New-Item -ItemType Directory -Path $folder -Force | Out-Null
     Copy-Item -LiteralPath $LauncherPath -Destination (Join-Path $folder 'Start-Codex-Dragon.exe')
     Copy-Item -LiteralPath $fakeBuild -Destination (Join-Path $folder 'FakeTarget.exe')
-    # EyeRig's fallback atlas is not configurable in upstream, unlike both character images.
-    $atlasFolder = Join-Path $folder 'assets'
-    New-Item -ItemType Directory -Path $atlasFolder -Force | Out-Null
-    Copy-Item -LiteralPath (Join-Path $projectRoot 'assets\dragon-eye-motion.png') -Destination $atlasFolder
     $marker = Join-Path $folder 'target-events.tsv'
     $targetExe = Join-Path $folder 'FakeTarget.exe'
     $targetArguments = '--delay-ms ' + $DelayMs + ' --lifetime-ms 12000 --marker "' + $marker + '"'
@@ -58,8 +54,8 @@ function New-Scenario {
     $values = [ordered]@{
         durationSeconds = '8.0'; frameRate = '60'; videoFile = $scenarioVideo
         appUserModelId = ''; executablePath = $targetExe; executableArguments = $targetArguments
-        characterImage = (Join-Path $projectRoot 'assets\dragon-cinematic-open.png')
-        closedEyeImage = (Join-Path $projectRoot 'assets\dragon-cinematic-closed.png')
+        characterImage = (Join-Path $projectRoot 'assets\dragon-starfall-open.png')
+        closedEyeImage = (Join-Path $projectRoot 'assets\dragon-starfall-closed.png')
         respectReducedMotion = 'false'; startupTimeoutSeconds = $Timeout.ToString([Globalization.CultureInfo]::InvariantCulture)
         windowReadyDelaySeconds = '0.4'
     }

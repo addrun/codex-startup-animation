@@ -9,13 +9,13 @@ using System.Windows.Media.Imaging;
 
 namespace DragonLauncher
 {
-    public sealed class Scene : FrameworkElement
+    public sealed partial class Scene : FrameworkElement
     {
         public const double DesignWidth = 1280, DesignHeight = 720;
         public const int ExportWidth = 2560, ExportHeight = 1440;
         private readonly Settings settings;
         private readonly bool reducedMotion;
-        private readonly BitmapImage opened, closed;
+        private readonly BitmapSource opened, closed;
         private readonly StrokeTrace trace;
         private readonly StrokeTrace mesh;
         private readonly Typeface display = new Typeface(new FontFamily("DengXian, Microsoft YaHei UI"), FontStyles.Normal, FontWeights.Bold, FontStretches.Normal);
@@ -55,7 +55,7 @@ namespace DragonLauncher
             }
         }
         private double? waitingEffectsTime, waitingLightTime, waitingHairTime, waitingBodyTime;
-        private DrawingVisual waitingPortraitLayer, waitingForegroundLayer, waitingLightLayer;
+        private DrawingVisual waitingSkyLayer, waitingPortraitLayer, waitingForegroundLayer, waitingLightLayer;
         public double? WaitingEffectsTime { get { return waitingEffectsTime; } }
         public double? WaitingHairTime { get { return waitingHairTime; } }
         public bool HasWaitingLayers { get { return waitingPortraitLayer != null; } }
@@ -64,7 +64,7 @@ namespace DragonLauncher
         // STA thread. No FrameworkElement or live visual is shared with it.
         internal sealed class WaitingAssets
         {
-            internal BitmapImage Opened, Closed;
+            internal BitmapSource Opened, Closed;
             internal Geometry Title, Greeting, English, Edition;
             internal PortraitRig Rig;
         }
@@ -92,13 +92,14 @@ namespace DragonLauncher
             finally { scene.ReleaseWaitingEffects(); }
         }
 
-        protected override int VisualChildrenCount { get { return waitingLightLayer == null ? 0 : 3; } }
+        protected override int VisualChildrenCount { get { return waitingLightLayer == null ? 0 : 4; } }
         protected override Visual GetVisualChild(int index)
         {
             if (waitingLightLayer == null) throw new ArgumentOutOfRangeException("index");
-            if (index == 0) return waitingPortraitLayer;
-            if (index == 1) return waitingForegroundLayer;
-            if (index == 2) return waitingLightLayer;
+            if (index == 0) return waitingSkyLayer;
+            if (index == 1) return waitingPortraitLayer;
+            if (index == 2) return waitingForegroundLayer;
+            if (index == 3) return waitingLightLayer;
             throw new ArgumentOutOfRangeException("index");
         }
 
@@ -122,26 +123,28 @@ namespace DragonLauncher
             textGradient.GradientStops.Add(new GradientStop((Color)ColorConverter.ConvertFromString("#F6FDFF"), 0.46));
             textGradient.GradientStops.Add(new GradientStop((Color)ColorConverter.ConvertFromString("#93D6F5"), 1));
             textGradient.Freeze(); displayFill = textGradient;
-            opened = prepared == null ? LoadImage(root, config.Image, preferDetailTextures) : prepared.Opened;
-            closed = prepared == null ? LoadImage(root, config.ClosedImage, preferDetailTextures) : prepared.Closed;
-            if (opened.PixelWidth != closed.PixelWidth || opened.PixelHeight != closed.PixelHeight)
-                throw new InvalidDataException("睁眼与闭眼素材必须具有相同尺寸。");
-            if (opened.PixelWidth < 64 || opened.PixelHeight < 64)
-                throw new InvalidDataException("龙娘特写素材尺寸过小。");
+            if (prepared == null)
+            {
+                string folder = Path.GetDirectoryName(config.Image);
+                var horn = Path.Combine(folder, "dragon-starfall-horn-source.png");
+                StarfallArt.Register(LoadImage(root, config.Image, false), LoadImage(root, config.ClosedImage, false),
+                    LoadImage(root, horn, false), preferDetailTextures, out opened, out closed);
+                var half = LoadImage(root, Path.Combine(folder, "dragon-starfall-half.png"), false);
+                rig = new PortraitRig(opened, new EyeRig(closed, StarfallArt.Detail(half, preferDetailTextures)));
+            }
+            else { opened = prepared.Opened; closed = prepared.Closed; rig = prepared.Rig; }
             if (!waitingOnly && !reducedMotion)
             {
-                // Include both eyes, the upper horns and the long flyaways.
-                // The closest and widest framings share this envelope.
-                trace = new StrokeTrace(closed, new Rect(0, opened.PixelHeight * 0.115,
-                    opened.PixelWidth * 0.95, opened.PixelHeight * 0.65));
+                // Match the full painted silhouette, including the cropped
+                // horn, the star pendant and the edge of the jacket.
+                trace = new StrokeTrace(closed, new Rect(0, 0, opened.PixelWidth, opened.PixelHeight));
                 mesh = BuildCurveMesh(closed);
-                bloomArea = new Rect(0, opened.PixelHeight * 0.105, opened.PixelWidth * 0.97, opened.PixelHeight * 0.68);
+                bloomArea = new Rect(0, 0, opened.PixelWidth, opened.PixelHeight);
                 bloom = new LightBloom { Area = bloomArea, Width = Math.Ceiling(bloomArea.Width / 2), Height = Math.Ceiling(bloomArea.Height / 2),
                     Effect = new BlurEffect { Radius = 3.6, KernelType = KernelType.Gaussian, RenderingBias = RenderingBias.Quality } };
                 bloom.Measure(new Size(bloom.Width, bloom.Height));
                 bloom.Arrange(new Rect(0, 0, bloom.Width, bloom.Height));
             }
-            rig = prepared == null ? new PortraitRig(closed, new EyeRig(root, preferDetailTextures)) : prepared.Rig;
             RenderOptions.SetBitmapScalingMode(this, BitmapScalingMode.HighQuality);
         }
         public static string ResolveTexturePath(string root, string relative, bool preferDetailTextures = true)
@@ -196,9 +199,11 @@ namespace DragonLauncher
             waitingBodyTime = bodyTime;
             if (waitingLightLayer == null)
             {
+                waitingSkyLayer = new DrawingVisual();
                 waitingPortraitLayer = new DrawingVisual();
                 waitingForegroundLayer = new DrawingVisual();
                 waitingLightLayer = new DrawingVisual();
+                AddVisualChild(waitingSkyLayer);
                 AddVisualChild(waitingPortraitLayer);
                 AddVisualChild(waitingForegroundLayer);
                 AddVisualChild(waitingLightLayer);
@@ -217,10 +222,19 @@ namespace DragonLauncher
         }
         private void RenderWaitingLights()
         {
+            double t = FilmTime + waitingLightTime.Value;
+            using (var sky = waitingSkyLayer.RenderOpen())
+            {
+                sky.PushClip(new RectangleGeometry(new Rect(0, 0, DesignWidth, DesignHeight)));
+                sky.PushOpacity(SceneOpacity(FilmTime));
+                PaintMeteors(sky, t);
+                sky.Pop(); sky.Pop();
+            }
             using (var dc = waitingLightLayer.RenderOpen())
             {
                 dc.PushOpacity(SceneOpacity(FilmTime));
-                PaintTitleLights(dc, FilmTime + waitingLightTime.Value);
+                PaintTitleLights(dc, t);
+                PaintProgress(dc, t);
                 dc.Pop();
             }
         }
@@ -251,24 +265,26 @@ namespace DragonLauncher
         public Rect PortraitRegion(Rect joint)
         {
             Rect frame = CharacterRectangle(FilmTime);
-            double scale = frame.Width / 1024;
+            double scale = frame.Width / StarfallArt.Size;
             var area = new Rect(frame.X + joint.X * scale, frame.Y + joint.Y * scale,
                 joint.Width * scale, joint.Height * scale);
             return Rect.Intersect(new Rect(0, 0, DesignWidth, DesignHeight), area);
         }
-        public Rect WaitingHairArea { get { return PortraitRegion(new Rect(0, 366, 805, 840)); } }
-        public Rect WaitingEarArea { get { return PortraitRegion(new Rect(177, 738, 67, 25)); } }
+        public Rect WaitingHairArea { get { return PortraitRegion(new Rect(0, 120, 1254, 1134)); } }
+        public Rect WaitingEarArea { get { return PortraitRegion(new Rect(479, 650, 159, 37)); } }
 
         public void ReleaseWaitingEffects()
         {
             if (waitingLightLayer == null) return;
+            using (waitingSkyLayer.RenderOpen()) { }
             using (waitingPortraitLayer.RenderOpen()) { }
             using (waitingForegroundLayer.RenderOpen()) { }
             using (waitingLightLayer.RenderOpen()) { }
+            RemoveVisualChild(waitingSkyLayer);
             RemoveVisualChild(waitingPortraitLayer);
             RemoveVisualChild(waitingForegroundLayer);
             RemoveVisualChild(waitingLightLayer);
-            waitingPortraitLayer = waitingForegroundLayer = waitingLightLayer = null;
+            waitingSkyLayer = waitingPortraitLayer = waitingForegroundLayer = waitingLightLayer = null;
             waitingEffectsTime = waitingLightTime = waitingHairTime = waitingBodyTime = null;
             portraitBitmap = null;
             InvalidateVisual();
@@ -295,7 +311,7 @@ namespace DragonLauncher
             int w = source.PixelWidth, h = source.PixelHeight;
             var bytes = new byte[w * h * 4];
             new FormatConvertedBitmap(source, PixelFormats.Bgra32, null, 0).CopyPixels(bytes, w * 4, 0);
-            Func<Point, bool> visible = p => p.X > 0 && p.Y > h * 0.115 && p.X < w * 0.95 && p.Y < h * 0.755 && bytes[((int)p.Y * w + (int)p.X) * 4 + 3] > 110;
+            Func<Point, bool> visible = p => p.X > 0 && p.Y > 0 && p.X < w && p.Y < h && bytes[((int)p.Y * w + (int)p.X) * 4 + 3] > 110;
             var result = new List<Point[]>();
                 // Surface latitude/longitude curves follow the face; no planar triangle lattice.
                 for (double row = -0.9; row <= 0.91; row += 0.085)
@@ -305,8 +321,8 @@ namespace DragonLauncher
                     {
                         double u = (t * 2 - 1);
                         double spread = Math.Sqrt(1 - latitude * latitude);
-                        return new Point(w * 0.53 + u * w * 0.225 * spread,
-                            h * 0.465 + latitude * h * 0.16 + (45 + 22 * spread) * u * u * spread);
+                        return new Point(w * 0.975 + u * w * 0.35 * spread,
+                            h * 0.43 + latitude * h * 0.325 + (45 + 22 * spread) * u * u * spread);
                     }, visible);
                 }
                 for (double column = -0.9; column <= 0.91; column += 0.095)
@@ -315,15 +331,15 @@ namespace DragonLauncher
                     PlotCurve(result, t =>
                     {
                         double v = t * 1.9 - 0.95;
-                        return new Point(w * 0.53 + longitude * w * 0.225 * Math.Sqrt(1 - v * v),
-                            h * 0.465 + v * h * 0.16 + 15 * longitude * longitude);
+                        return new Point(w * 0.975 + longitude * w * 0.35 * Math.Sqrt(1 - v * v),
+                            h * 0.43 + v * h * 0.325 + 15 * longitude * longitude);
                     }, visible);
                 }
                 // Arched cross-sections add flow to the hair, while the source contours supply its real strands.
-                for (double band = 0.115; band < 0.76; band += 0.027)
+                for (double band = -0.02; band < 1; band += 0.044)
                 {
                     double y = band;
-                    PlotCurve(result, t => new Point(w * (0.09 + t * 0.85),
+                    PlotCurve(result, t => new Point(w * (0.015 + t * 0.76),
                         h * y + h * 0.045 * Math.Sin(t * Math.PI) + w * 0.015 * Math.Sin(t * 7 + y * 4)), visible);
                 }
             return new StrokeTrace(result);
@@ -414,16 +430,20 @@ namespace DragonLauncher
         {
             portraitBitmap = rig.Render(portraitBitmap, pose, awake);
             dc.PushTransform(new TranslateTransform(rectangle.X + pose.X, rectangle.Y + pose.Y));
-            dc.PushTransform(new ScaleTransform(rectangle.Width / 1024.0, rectangle.Height / 1536.0));
-            dc.PushTransform(new RotateTransform(pose.Tilt, 531, 922));
-            dc.DrawImage(portraitBitmap, new Rect(0, 0, 1024, 1536));
+            dc.PushTransform(new ScaleTransform(rectangle.Width / StarfallArt.Size, rectangle.Height / StarfallArt.Size));
+            dc.PushTransform(new RotateTransform(pose.Tilt, 1145, 1060));
+            dc.DrawImage(portraitBitmap, new Rect(0, 0, StarfallArt.Size, StarfallArt.Size));
             PaintExpression(dc, awake, pose);
             dc.Pop(); dc.Pop(); dc.Pop();
         }
+        private static Point HornPoint(double x, double y)
+        {
+            return new Point(StarfallArt.HornX(x), StarfallArt.HornScale * y);
+        }
         private static readonly Point[] HornRim = {
-            new Point(202, 521), new Point(187, 493), new Point(157, 472), new Point(162, 447),
-            new Point(154, 421), new Point(127, 405), new Point(143, 381), new Point(140, 345),
-            new Point(143, 330), new Point(136, 310), new Point(159, 295)
+            HornPoint(614, 310), HornPoint(577, 279), HornPoint(535, 261), HornPoint(531, 229),
+            HornPoint(517, 193), HornPoint(483, 155), HornPoint(494, 126), HornPoint(495, 93),
+            HornPoint(472, 54), HornPoint(499, 10)
         };
         private static void PaintExpression(DrawingContext dc, double awake, PortraitPose pose)
         {
@@ -434,9 +454,8 @@ namespace DragonLauncher
                 var blush = new RadialGradientBrush();
                 blush.GradientStops.Add(new GradientStop(Color.FromArgb((byte)(255 * warm), 255, 129, 145), 0));
                 blush.GradientStops.Add(new GradientStop(Color.FromArgb(0, 255, 130, 157), 1));
-                dc.PushTransform(new RotateTransform(-15, 536, 704));
-                dc.DrawEllipse(blush, null, new Point(443, 704), 57, 24);
-                dc.DrawEllipse(blush, null, new Point(647, 704), 52, 24);
+                dc.PushTransform(new RotateTransform(-8, 1020, 658));
+                dc.DrawEllipse(blush, null, new Point(1012, 666), 109, 48);
                 dc.Pop();
             }
             // Reflections are attached to the irises and disappear well before
@@ -446,17 +465,18 @@ namespace DragonLauncher
             {
                 double shimmer = Math.Pow(Math.Max(0, Math.Cos((t - 5.38) * 1.72)), 12);
                 double sparkle = 0.52 + 0.29 * shimmer + 0.16 * Math.Sin(t * 2.32);
-                for (int i = 0; i < 2; i++)
-                {
-                    double x = (i == 0 ? 443 : 644) + pose.GazeX * focus;
-                    double y = (i == 0 ? 668 : 612) + pose.GazeY * focus;
-                    Bokeh(dc, x, y, 8.2, focus * sparkle * 0.67);
-                    dc.DrawEllipse(Alpha(focus * sparkle, 230, 252, 255), null,
-                        new Point(x, y), 1.65 + 0.46 * shimmer, 1.55 + 0.46 * shimmer);
-                    dc.DrawEllipse(Alpha(focus * (0.58 + 0.30 * shimmer), 234, 238, 255), null,
-                        new Point(x + 6, y + 15), 0.98, 0.98);
-                }
+                double x = 1020 + 1.94 * pose.GazeX * focus;
+                double y = 550 + 1.86 * pose.GazeY * focus;
+                Bokeh(dc, x, y, 15.2, focus * sparkle * 0.55);
+                Star(dc, x, y, 6.2 + 2.1 * shimmer, focus * sparkle);
+                dc.DrawEllipse(Alpha(focus * (0.42 + 0.35 * shimmer), 234, 248, 255), null,
+                    new Point(x - 22, y + 43), 2.1, 1.84);
             }
+            // The polished metal catches the rim light just after the nod.
+            double glint = Math.Pow(Math.Max(0, Math.Cos((t - 6.62) * 1.24)), 39);
+            double gx = 758 + 2.58 * pose.Tassel, gy = 800 - 0.04 * pose.Tassel * pose.Tassel;
+            Bokeh(dc, gx, gy, 25, 0.11 + 0.42 * glint);
+            Star(dc, gx, gy, 5 + 12 * glint, 0.36 + 0.63 * glint);
             if (t > 2.68 && t < 4.71)
             {
                 // Short travelling rim reflection on the painted left horn.
@@ -488,7 +508,7 @@ namespace DragonLauncher
             double width = surface ? 0.50 : 0.94;
             dc.DrawGeometry(null, StrokePen(strength * 0.09, 42, 206, 250, 2.0), frame.Lines);
             dc.DrawGeometry(null, StrokePen(strength * 0.93, 132, 235, 255, width), frame.Lines);
-            dc.DrawGeometry(null, StrokePen(strength * 0.16, 41, 210, 255, 2.4), frame.Tail);
+            dc.DrawGeometry(null, StrokePen(strength * 0.325, 41, 210, 255, 2.4), frame.Tail);
             dc.DrawGeometry(null, StrokePen(strength * 0.42, 166, 244, 255, width + 0.25), frame.Tail);
             dc.DrawGeometry(null, StrokePen(strength * 0.65, 203, 252, 255, width + 0.32), frame.Light);
             dc.DrawGeometry(null, StrokePen(strength, 239, 255, 255, width + 0.40), frame.Hot);
@@ -557,9 +577,10 @@ namespace DragonLauncher
             // ease leave the camera entirely still across the player handoff.
             double push = Smooth((u - 0.29) / 5.12);
             double settle = Smooth((u - 5.53) / 1.93);
-            double scale = 0.881 + 0.147 * push - 0.022 * settle;
-            return new Rect(961 + 13 * push - 540 * scale,
-                339 - 18 * push - 645 * scale, 1024 * scale, 1536 * scale);
+            double size = 754 + 58 * push - 31 * settle;
+            double right = 1295 - 6 * push;
+            double bottom = 738 + 12 * push - 12 * settle;
+            return new Rect(right - size, bottom - size, size, size);
         }
         private static void Mist(DrawingContext dc, double x, double y, double width,
             double height, byte a, byte r, byte g, byte b)
@@ -573,8 +594,9 @@ namespace DragonLauncher
         {
             // Depth comes from a pair of large defocused lights and small
             // stars on slower paths. There is no wrap at the film boundary.
-            Mist(dc, 744, 314, 735, 661, 188, 18, 65, 86);
-            Mist(dc, 595, 579, 497, 394, 142, 52, 61, 106);
+            Mist(dc, 818, 290, 808, 661, 196, 18, 59, 91);
+            Mist(dc, 612, 603, 584, 441, 148, 62, 56, 115);
+            Mist(dc, 813, 731, 440, 260, 74, 117, 41, 104);
             Mist(dc, 48, 182, 395, 336, 76, 12, 57, 70);
             double brake = Clamp((u - 5.9) / 1.6);
             double skyTime = Math.Min(5.9, u) + 1.6 * brake * (1 - 0.5 * brake);
@@ -598,7 +620,7 @@ namespace DragonLauncher
             double angle = i * 2.39996;
             double x = 860 + Math.Cos(angle) * (768 + i % 4 * 70);
             double y = 354 + Math.Sin(angle) * (367 + i % 5 * 43);
-            double endX = 893 + 235 * Math.Cos(angle * 2.8);
+            double endX = 997 + 219 * Math.Cos(angle * 2.8);
             double endY = 300 + 224 * Math.Sin(angle * 1.87);
             double bend = Math.Sin(t * Math.PI) * (92 + 18 * (i % 4));
             return new Point(x + t * (endX - x) - bend * Math.Sin(angle),
@@ -637,6 +659,7 @@ namespace DragonLauncher
             dc.DrawRectangle(ColorBrush("#05111F"), null, screen);
             dc.PushOpacity(SceneOpacity(u));
             PaintSky(dc, u);
+            if (!waitingEffectsTime.HasValue) PaintMeteors(dc, u);
             PaintArrival(dc, u);
             Rect characterRect = CharacterRectangle(u);
             double awaken = EyeOpening(u);
@@ -658,6 +681,7 @@ namespace DragonLauncher
             {
                 PaintForeground(dc, u, screen);
                 PaintTitleLights(dc, u);
+                PaintProgress(dc, u);
             }
             dc.Pop(); dc.Pop();
         }
@@ -667,8 +691,8 @@ namespace DragonLauncher
             // highlight to the voice, then settles before the handoff.
             double flash = Math.Exp(-Math.Pow((u - 3.28) / 0.36, 2));
             double welcome = Math.Exp(-Math.Pow((u - 6.03) / 0.37, 2));
-            Bokeh(dc, 646, 140, 212, 0.074 + 0.32 * flash + 0.13 * welcome);
-            Mist(dc, 525, 476, 262, 254, (byte)(23 + 50 * flash + 15 * welcome), 90, 146, 252);
+            Bokeh(dc, 822, 116, 284, 0.074 + 0.32 * flash + 0.13 * welcome);
+            Mist(dc, 693, 496, 302, 287, (byte)(23 + 50 * flash + 15 * welcome), 90, 146, 252);
             var shade = new LinearGradientBrush { EndPoint = new Point(1, 0) };
             shade.GradientStops.Add(new GradientStop(Color.FromArgb(40, 2, 9, 22), 0));
             shade.GradientStops.Add(new GradientStop(Color.FromArgb(15, 5, 12, 27), 0.4));

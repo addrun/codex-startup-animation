@@ -67,9 +67,6 @@ function New-PageScenario {
     Copy-Item -LiteralPath $LauncherPath -Destination (Join-Path $folder 'Start-Codex-Dragon.exe')
     $target = Join-Path $folder 'PageTarget.exe'
     Copy-Item -LiteralPath $fixtureBuild -Destination $target
-    $atlasFolder = Join-Path $folder 'assets'
-    New-Item -ItemType Directory -Path $atlasFolder -Force | Out-Null
-    Copy-Item -LiteralPath (Join-Path $projectRoot 'assets\dragon-eye-motion.png') -Destination $atlasFolder
     $marker = Join-Path $folder 'target-events.tsv'
     $control = Join-Path $folder 'page-control.txt'
     $fixtureArguments = '--window-delay-ms 30 --theme ' + $Theme + ' --ready-delay-ms ' + $ReadyDelayMs +
@@ -84,8 +81,8 @@ function New-PageScenario {
         appUserModelId = ''; executablePath = $target
         # Passive mode must never use this deliberately invalid argument.
         executableArguments = '--unexpected-activation'; requirePageContent = 'true'
-        characterImage = (Join-Path $projectRoot 'assets\dragon-cinematic-open.png')
-        closedEyeImage = (Join-Path $projectRoot 'assets\dragon-cinematic-closed.png')
+        characterImage = (Join-Path $projectRoot 'assets\dragon-starfall-open.png')
+        closedEyeImage = (Join-Path $projectRoot 'assets\dragon-starfall-closed.png')
         respectReducedMotion = 'false'; startupTimeoutSeconds = $Timeout.ToString([Globalization.CultureInfo]::InvariantCulture)
         windowReadyDelaySeconds = '0.5'; tailHoldSeconds = '7.75'
         blinkIntervalSeconds = '4.0'; blinkDurationSeconds = '0.28'

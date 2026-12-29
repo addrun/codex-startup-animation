@@ -178,9 +178,16 @@ namespace DragonLauncher
             int lightChanges = CountDifferentPixels(open, lights, out lightArea);
             Rect laterLightArea;
             int laterLightChanges = CountDifferentPixels(lights, laterLights, out laterLightArea);
-            var titleArea = new Rect(9, 216, 547, 287);
+            // Orbit and progress are in front. Meteors cross the empty sky
+            // behind the silhouette. No light may drift over the face or key.
+            var lightRegions = new[] { new Rect(8, 214, 550, 288), new Rect(60, 640, 430, 65),
+                new Rect(170, 467, 577, 178), new Rect(140, 6, 707, 216) };
+            var fixedLights = new[] { new Rect(864, 38, 402, 669), new Rect(72, 32, 188, 50),
+                new Rect(80, 507, 85, 128) };
             bool foregroundOnly = !lightArea.IsEmpty && !laterLightArea.IsEmpty &&
-                titleArea.Contains(lightArea) && titleArea.Contains(laterLightArea) &&
+                CountDifferentPixelsWithin(open, lights, lightRegions) == lightChanges &&
+                CountDifferentPixelsWithin(lights, laterLights, lightRegions) == laterLightChanges &&
+                CountDifferentPixelsWithin(open, laterLights, fixedLights) == 0 &&
                 lightChanges < Scene.DesignWidth * Scene.DesignHeight * 0.10;
 
             // Hold the eyes and lights still so these samples can only differ
@@ -207,10 +214,10 @@ namespace DragonLauncher
             var fixedRegions = new[]
             {
                 earArea,
-                scene.PortraitRegion(new Rect(360, 664, 131, 43)),
-                scene.PortraitRegion(new Rect(593, 599, 97, 44)),
-                scene.PortraitRegion(new Rect(515, 716, 120, 121)),
-                scene.PortraitRegion(new Rect(196, 346, 58, 87)),
+                scene.PortraitRegion(new Rect(902, 535, 184, 79)),
+                scene.PortraitRegion(new Rect(1132, 676, 82, 81)),
+                scene.PortraitRegion(new Rect(1119, 765, 107, 79)),
+                scene.PortraitRegion(new Rect(555, 85, 98, 61)),
                 new Rect(25, 18, 434, 154),
                 new Rect(55, 260, 419, 109),
                 new Rect(76, 416, 340, 74)
@@ -229,7 +236,7 @@ namespace DragonLauncher
             scene.UpdateLayout();
             BitmapSource breath = Capture(scene);
             int faceChanges = CountDifferentPixelsWithin(open, breath,
-                new[] { scene.PortraitRegion(new Rect(456, 640, 188, 174)) });
+                new[] { scene.PortraitRegion(new Rect(955, 529, 257, 307)) });
             int textChanges = CountDifferentPixelsWithin(open, breath,
                 new[] { new Rect(30, 10, 430, 480) });
             bool expression = faceChanges > 400 && textChanges == 0;
@@ -288,7 +295,7 @@ namespace DragonLauncher
                 (foregroundOnly ? "PASS" : "FAIL") + ": moving lights change " + lightChanges + "/" + laterLightChanges +
                 " pixels between samples; first light-region=" + lightArea.ToString(System.Globalization.CultureInfo.InvariantCulture) +
                 "; later light-region=" + laterLightArea.ToString(System.Globalization.CultureInfo.InvariantCulture) +
-                ". Both regions stay within the foreground title area; character, camera, text layout and background remain fixed in the isolated light check.\n" +
+                ". Only title, meteor paths and intro rail can change in isolation. Face and label remain fixed.\n" +
                 (hairOnly && resetChanges == 0 ? "PASS" : "FAIL") + ": isolated hair samples change " +
                 hairChanges + "/" + laterHairChanges + "/" + lastHairChanges + " pixels; regions=" +
                 hairArea.ToString(System.Globalization.CultureInfo.InvariantCulture) + " / " +

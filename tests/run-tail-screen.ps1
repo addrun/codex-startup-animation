@@ -23,15 +23,12 @@ foreach ($scenario in $modes) {
     New-Item -ItemType Directory -Path (Join-Path $folder 'assets') -Force | Out-Null
     $copy = Join-Path $folder 'Start-Codex-Dragon.exe'
     Copy-Item -LiteralPath $LauncherPath -Destination $copy
-    foreach ($asset in @('dragon-eye-motion.png','dragon-eye-motion-detail.png')) {
-        Copy-Item -LiteralPath (Join-Path $projectRoot ('assets\' + $asset)) -Destination (Join-Path $folder 'assets')
-    }
     [xml]$config = Get-Content -LiteralPath (Join-Path $projectRoot 'launcher.config.xml') -Raw
     $config.SelectSingleNode('/launcher/appUserModelId').InnerText = ''
     $config.SelectSingleNode('/launcher/executablePath').InnerText = (Join-Path $folder 'NeverActivate.exe')
     $config.SelectSingleNode('/launcher/executableArguments').InnerText = '--must-never-launch'
-    $config.SelectSingleNode('/launcher/characterImage').InnerText = (Join-Path $projectRoot 'assets\dragon-cinematic-open.png')
-    $config.SelectSingleNode('/launcher/closedEyeImage').InnerText = (Join-Path $projectRoot 'assets\dragon-cinematic-closed.png')
+    $config.SelectSingleNode('/launcher/characterImage').InnerText = (Join-Path $projectRoot 'assets\dragon-starfall-open.png')
+    $config.SelectSingleNode('/launcher/closedEyeImage').InnerText = (Join-Path $projectRoot 'assets\dragon-starfall-closed.png')
     $config.SelectSingleNode('/launcher/videoFile').InnerText = (Join-Path $projectRoot 'output\gpt-dragon-cinematic-2k-60fps.mp4')
     $config.SelectSingleNode('/launcher/respectReducedMotion').InnerText = 'false'
     $config.SelectSingleNode('/launcher/startupTimeoutSeconds').InnerText = '19'

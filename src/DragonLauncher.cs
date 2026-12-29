@@ -19,8 +19,8 @@ namespace DragonLauncher
         public int FrameRate = 60;
         public string AppId = "OpenAI.Codex_2p2nqsd0c76g0!App";
         public string Exe = "", Arguments = "";
-        public string Image = "assets/dragon-cinematic-open.png";
-        public string ClosedImage = "assets/dragon-cinematic-closed.png";
+        public string Image = "assets/dragon-starfall-open.png";
+        public string ClosedImage = "assets/dragon-starfall-closed.png";
         public string VideoFile = "output/gpt-dragon-cinematic-2k-60fps.mp4";
         public bool RespectReducedMotion = true;
         public bool PreferDetailTextures = true;
