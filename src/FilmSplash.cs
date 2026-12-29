@@ -425,10 +425,11 @@ namespace DragonLauncher
             if (handoffStarted || tail == null || done) return;
             handoffStarted = true;
             transitionClock.Restart();
-            tail.Start();
+            tail.Start(position - TailStartSeconds());
             tailSurface.BeginAnimation(UIElement.OpacityProperty,
                 new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(80)));
-            Record("tail_handoff_started", "live motion; video position=" + position.ToString("F3", System.Globalization.CultureInfo.InvariantCulture));
+            Record("tail_handoff_started", "live motion; video position=" + position.ToString("F3", System.Globalization.CultureInfo.InvariantCulture) +
+                "; frame source=" + (tail.UsingComposition ? "composition" : "detached timer"));
         }
 
         private void AdvanceTailHandoff()
@@ -447,7 +448,7 @@ namespace DragonLauncher
                 tailRunning = true;
                 CompositionTarget.Rendering -= OnFrame;
                 transitionClock.Stop();
-                Record("animation_tail", "fixed scene at " + TailStartSeconds().ToString("F2", System.Globalization.CultureInfo.InvariantCulture) +
+                Record("animation_tail", "settled camera at " + TailStartSeconds().ToString("F2", System.Globalization.CultureInfo.InvariantCulture) +
                     "s; video position=" + handoffPosition.ToString("F3", System.Globalization.CultureInfo.InvariantCulture) +
                     "s; handoff_ms=" + transitionClock.Elapsed.TotalMilliseconds.ToString("F3", System.Globalization.CultureInfo.InvariantCulture) +
                     "; blink, hair and title lights=" + (reducedMotion ? "static" : "enabled"));

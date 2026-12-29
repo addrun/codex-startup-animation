@@ -56,7 +56,16 @@ function Read-Events {
     param([string]$Path)
     $events = [Collections.Generic.List[object]]::new()
     if (-not (Test-Path -LiteralPath $Path)) { return $events.ToArray() }
-    foreach ($line in [IO.File]::ReadAllLines($Path)) {
+    # Polling must allow the coordinator to append even while the reader
+    # is open. Ignore the incomplete final line until the next poll.
+    $stream = [IO.File]::Open($Path, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::ReadWrite)
+    try {
+        $reader = [IO.StreamReader]::new($stream, [Text.Encoding]::UTF8, $true)
+        try { $snapshot = $reader.ReadToEnd() } finally { $reader.Dispose() }
+    } finally { $stream.Dispose() }
+    $end = $snapshot.LastIndexOf("`n")
+    if ($end -lt 0) { return $events.ToArray() }
+    foreach ($line in ($snapshot.Substring(0, $end) -split "`r?`n")) {
         $fields = $line.Split([char]9, 3)
         $seconds = 0.0
         if ($fields.Length -lt 3 -or -not [double]::TryParse($fields[0],

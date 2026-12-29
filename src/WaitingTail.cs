@@ -16,7 +16,11 @@ namespace DragonLauncher
         private readonly bool reducedMotion;
         private readonly double interval, duration;
         private readonly Stopwatch clock = new Stopwatch();
-        private readonly DispatcherTimer frameTimer;
+        private readonly DispatcherTimer offlineTimer;
+        private readonly int frameRate;
+        private double startOffset;
+        private bool usingComposition;
+        internal bool UsingComposition { get { return usingComposition; } }
         private bool running, disposed;
 
         public FrameworkElement Element { get; private set; }
@@ -33,9 +37,11 @@ namespace DragonLauncher
             reducedMotion = reduceMotion;
             interval = settings.BlinkInterval;
             duration = settings.BlinkDuration;
-            frameTimer = new DispatcherTimer(DispatcherPriority.Render);
-            frameTimer.Interval = TimeSpan.FromSeconds(1.0 / settings.FrameRate);
-            frameTimer.Tick += OnRendering;
+            frameRate = settings.FrameRate;
+            // Detached tests do not have a presentation source to drive them.
+            offlineTimer = new DispatcherTimer(DispatcherPriority.Render);
+            offlineTimer.Interval = TimeSpan.FromSeconds(1.0 / frameRate);
+            offlineTimer.Tick += OnRendering;
             scene = new Scene(root, settings, reduceMotion, preferDetailTextures, true, prepared);
             scene.SetTime(Math.Max(0, Math.Min(settings.Duration, holdTime)));
             scene.SetWaitingEffectsTime(0, openness: 1.0);
@@ -46,27 +52,38 @@ namespace DragonLauncher
             };
         }
 
-        public void Start()
+        public void Start() { Start(0); }
+
+        internal void Start(double offset)
         {
             if (disposed || running || reducedMotion) return;
             running = true;
+            // The 80 ms opacity overlap starts before the hold point.
+            // Keep motion in phase with the last frames still being decoded.
+            startOffset = offset;
             clock.Restart();
-            frameTimer.Start();
+            usingComposition = PresentationSource.FromVisual(scene) != null;
+            if (usingComposition) CompositionTarget.Rendering += OnRendering;
+            else offlineTimer.Start();
+            OnRendering(this, EventArgs.Empty);
         }
 
         private void OnRendering(object sender, EventArgs e)
         {
             if (!running || disposed) return;
-            double elapsed = clock.Elapsed.TotalSeconds;
-            double openness = Openness(elapsed, interval, duration);
-            scene.SetWaitingEffectsTime(elapsed, openness: Math.Round(openness * 120) / 120);
+            double elapsed = startOffset + clock.Elapsed.TotalSeconds;
+            double sample = Math.Round(elapsed * frameRate) / frameRate;
+            double openness = Openness(sample, interval, duration);
+            scene.SetWaitingEffectsTime(sample, openness: Math.Round(openness * 120) / 120);
         }
 
         public void Stop()
         {
             if (!running) return;
             running = false;
-            frameTimer.Stop();
+            if (usingComposition) CompositionTarget.Rendering -= OnRendering;
+            usingComposition = false;
+            offlineTimer.Stop();
             clock.Stop();
         }
 
@@ -75,8 +92,8 @@ namespace DragonLauncher
             if (disposed) return;
             Stop();
             disposed = true;
-            frameTimer.Stop();
-            frameTimer.Tick -= OnRendering;
+            offlineTimer.Stop();
+            offlineTimer.Tick -= OnRendering;
             var viewbox = Element as Viewbox;
             if (viewbox != null) viewbox.Child = null;
             if (scene != null) scene.ReleaseWaitingEffects();
@@ -231,7 +248,7 @@ namespace DragonLauncher
             Save(reducedEnd, Path.Combine(folder, "waiting-reduced-motion.png"));
             Rect reducedArea;
             int reducedChanges = CountDifferentPixels(reducedStart, reducedEnd, out reducedArea);
-            bool reducedStatic = reducedChanges == 0 && !reduced.running && !reduced.frameTimer.IsEnabled;
+            bool reducedStatic = reducedChanges == 0 && !reduced.running && !reduced.usingComposition && !reduced.offlineTimer.IsEnabled;
             reduced.Dispose();
             double frozenTime = scene.Time;
             waiting.Start();
@@ -242,13 +259,13 @@ namespace DragonLauncher
             double stoppedEffectsTime = scene.WaitingEffectsTime.Value;
             double stoppedHairTime = scene.WaitingHairTime.Value;
             PumpDispatcher(TimeSpan.FromMilliseconds(100));
-            bool stoppedStable = !waiting.running && !waiting.frameTimer.IsEnabled && !waiting.clock.IsRunning &&
+            bool stoppedStable = !waiting.running && !waiting.usingComposition && !waiting.offlineTimer.IsEnabled && !waiting.clock.IsRunning &&
                 scene.WaitingEffectsTime.Value == stoppedEffectsTime && scene.WaitingHairTime.Value == stoppedHairTime;
             waiting.Start();
             var priorElement = waiting.Element as Viewbox;
             waiting.Dispose();
             PumpDispatcher(TimeSpan.FromMilliseconds(60));
-            bool cleanedUp = !waiting.running && !waiting.frameTimer.IsEnabled && !waiting.clock.IsRunning &&
+            bool cleanedUp = !waiting.running && !waiting.usingComposition && !waiting.offlineTimer.IsEnabled && !waiting.clock.IsRunning &&
                 waiting.Element == null && waiting.scene == null && priorElement != null && priorElement.Child == null &&
                 !scene.HasWaitingLayers && !scene.WaitingEffectsTime.HasValue && !scene.WaitingHairTime.HasValue;
             bool timings = Openness(0, settings, false) == 1 && Openness(settings.BlinkInterval - 0.01, settings, false) == 1 &&

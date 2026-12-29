@@ -210,7 +210,10 @@ namespace DragonLauncher
         }
         private double WaitingClock(double seconds, int frameRate)
         {
-            return reducedMotion ? 0 : Math.Floor(Math.Max(0, seconds) * frameRate + 0.000001) / frameRate;
+            // The blend starts just before the hold frame. Permit two extra
+            // frame intervals of negative time for quantisation at low rates.
+            return reducedMotion ? 0 : Math.Floor(Math.Max(-0.08 - 2.0 / frameRate, seconds)
+                * frameRate + 0.000001) / frameRate;
         }
         private void RenderWaitingLights()
         {
