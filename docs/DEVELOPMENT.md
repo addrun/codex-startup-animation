@@ -42,6 +42,16 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\tests\run-watcher-audio-ou
 
 只检查该测试动画进程的音频会话电平，不录制麦克风、不修改系统音量。
 
+## 人物动作与镜头
+
+`src/PortraitRig.cs` 使用现有 1024×1536 立绘的坐标。眼睑图集先合到静态底图，再按头发、耳尖、耳坠、眼神及嘴角的独立权重表采样。每次都从原始像素重新计算，避免连续变形造成重影。欢迎动作是一次闭口浅笑。镜头与眼神由秒数驱动，音频文件独立播放。
+
+`src/CinematicScene.cs` 负责轮廓、镜头、光点和排版。约 3.43 秒开始睁眼，约 5 秒对焦，5.71 秒起随欢迎语微笑和点头，7.46 秒前后镜头收稳。片头用离屏渲染的静音影片，片尾用相同的动作公式和纹理实时绘制。
+
+`FilmSplash` 预先准备片尾，把当前解码位置相对交接点的偏移传给 `WaitingTail`。默认在 7.75 秒前约 80 毫秒开始透明叠加，实时层连续两次合成确认完全覆盖后释放影片。窗口已挂载时跟随 WPF 的 `CompositionTarget.Rendering` 更新，未挂载的离屏自检使用计时器。退出时释放事件订阅和画面资源。
+
+主画面与文字改动后要重新运行 `build.ps1` 和 `render-preview.ps1`，成对使用同一构建的影片和启动器。播放器的 Esc 提示和关闭按钮独立于影片。预览成片可运行 `Preview-Dragon.cmd`，观察更长的眨眼与发丝动作可运行 `Preview-Waiting-Dragon.cmd`。
+
 ## 屏幕与离屏检查
 
 屏幕采集检查需要未被遮挡的交互式桌面，只采样明确归属本项目的模拟窗口区域。
@@ -54,6 +64,16 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\render-waiting-previ
 ```
 
 前两项分析需要已有 Python 环境中的 Pillow 9.1+、NumPy，可加 `-PythonPath <解释器完整路径>`。自动查找只使用 PATH 中的真实解释器，排除 Microsoft Store 占位程序；脚本不会安装包。片尾采集结果可用 `tests/verify_tail_visuals.py` 与离屏导出目录进一步核对。运行 `Start-Codex-Dragon.exe --tail-test` 可检查片尾的眼睛、光点、头发、减少动画与资源释放，不启动 Codex。
+
+完成 `--tail-test`、片尾屏幕采集和离屏导出后，下面的检查会测量发束相对脸部的位移、文字位置和历史黑线区域。要同时检查影片与实时场景的对齐程度，传入未压缩的同一时刻 PNG。默认参数下，7.75 × 60 对应从 0 开始的第 465 帧。没有逐帧目录时可省略 `--film-frame`。
+
+```powershell
+$capture = (Get-Content -Raw .\output\tail-screen-latest.txt).Trim()
+$stills = (Get-Content -Raw .\output\waiting-art-latest.txt).Trim()
+$render = Get-ChildItem .\output -Directory -Filter 'render-2k-60fps-*' |
+    Sort-Object LastWriteTime -Descending | Select-Object -First 1
+& '<Python解释器完整路径>' -B .\tests\verify_tail_visuals.py $capture --art-folder $stills --film-frame (Join-Path $render.FullName 'frame-0465.png')
+```
 
 ## 可选 Python 工具
 
@@ -87,7 +107,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\build-eye-motion.ps1 -Pyth
 powershell -NoProfile -ExecutionPolicy Bypass -File .\render-preview.ps1
 ```
 
-此脚本会生成逐帧 PNG，再写入正式视频位置；应在制作副本中操作。视频没有内置音轨，正式欢迎语由独立 WAV 播放。历史音频合成工具和未选用音轨已归档，不用于重建当前混音。
+此脚本会生成逐帧 PNG，以 H.264、CRF 16、BT.709 色彩矩阵写入正式视频位置。请在制作副本中操作。视频没有内置音轨，正式欢迎语由独立 WAV 播放。历史音频合成工具和未选用音轨已归档，不用于重建当前混音。
 
 ## 发布打包
 

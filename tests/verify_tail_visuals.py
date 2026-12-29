@@ -133,12 +133,29 @@ def verify_screen(scenario, inset):
         excursions[name] = {"passed": distance >= required, "positionsDesignPixels": positions,
                             "excursionDesignPixels": distance, "excursionScreenPixels": distance * scale}
     seams = [seam_score(image, inset) for image in images]
-    passed = lettering["passed"] and all(item["passed"] for item in landmarks.values()) and all(record["windowOwnedVisible"] for record in records) and scenario["activationRequests"] == 0 and \
-        scenario["filmTailConfirmed"] and all(value["passed"] for value in motion.values()) and \
-        all(value["passed"] for value in anchors.values()) and all(value["passed"] for value in excursions.values()) and \
-        all(value["passed"] for value in seams)
+    passed = (
+        lettering["passed"] and all(item["passed"] for item in landmarks.values())
+        and all(record["windowOwnedVisible"] for record in records)
+        and scenario["activationRequests"] == 0 and scenario["filmTailConfirmed"]
+        and all(value["passed"] for value in motion.values())
+        and all(value["passed"] for value in anchors.values())
+        and all(value["passed"] for value in excursions.values())
+        and all(value["passed"] for value in seams)
+    )
     return {"mode": scenario["mode"], "passed": passed, "visibleMotion": motion, "fixedAnchors": anchors,
             "landmarks": landmarks, "titleLayout": lettering, "silhouetteExcursions": excursions, "seams": seams, "activationRequests": scenario["activationRequests"]}
+
+
+def check_handoff(frame, live):
+    """Compare uncompressed renders at the same pose, before H.264 conversion."""
+    first, second = read_image(frame), read_image(live)
+    if first.shape != second.shape:
+        raise ValueError("Film and live reference frames must be the same size")
+    diff = np.abs(first - second)
+    mean = float(diff.mean())
+    maximum = int(diff.max())
+    return {"passed": mean < 0.5 and maximum <= 5, "meanChannelError": mean,
+            "maxChannelError": maximum, "filmFrame": str(frame.resolve())}
 
 
 def main():
@@ -146,6 +163,7 @@ def main():
     parser.add_argument("capture_folder", type=Path)
     parser.add_argument("--art-folder", type=Path, required=True)
     parser.add_argument("--baseline", type=Path, help="Optional old 1280x720 frame for comparison")
+    parser.add_argument("--film-frame", type=Path, help="Optional uncompressed hold-time frame from --render")
     args = parser.parse_args()
     root = Path(__file__).resolve().parents[1]
     capture = json.loads((args.capture_folder / "capture.json").read_text(encoding="utf-8-sig"))
@@ -158,6 +176,12 @@ def main():
               "launcherSha256": capture["launcherSha256"], "screenCapture": str((args.capture_folder / "capture.json").resolve()),
               "scenarios": scenarios, "nativeStillSeams": stills, "oldReferenceSeam": baseline,
               "limits": "Owned animation screen evidence; does not prove a real official-icon cold start or final GPU frame rate."}
+    if args.film_frame:
+        alignment = check_handoff(args.film_frame, args.art_folder / "waiting-detail-2k.png")
+        report["handoffAlignment"] = alignment
+        report["passed"] = report["passed"] and alignment["passed"]
+        print(f"{'PASS' if alignment['passed'] else 'FAIL'}: hold pose channel error "
+              f"mean={alignment['meanChannelError']:.3f}, max={alignment['maxChannelError']}")
     output = args.capture_folder / "visual-results.json"
     output.write_text(json.dumps(report, indent=2), encoding="utf-8")
     for scenario in scenarios:

@@ -1,0 +1,177 @@
+{
+  "date": "2026-12-30",
+  "sourceRevision": "8ff2b20",
+  "launcherSha256": "C6CDE6C2928AB33F833D4530F14E10C314608AA160DA8CAABC30F3D173EF9074",
+  "movieSha256": "696057403058E056F025435397D11054E982972FC2420C38695AEF2F1892623C",
+  "audioSha256": "8ABC55F8D29BCA17B973DDFC48A89DF91214AF841AE521462495CB13A95E3D88",
+  "suites": {
+    "sound": {
+      "passed": 24,
+      "names": [
+        "welcome-pcm-8.30s-tail-and-44pct-playback",
+        "disabled-sound-never-opens-a-decoder",
+        "zero-volume-never-opens-a-decoder",
+        "missing-audio-does-not-block-and-completes-callback",
+        "decoder-error-remains-silent",
+        "asynchronous-preload-waits-for-video-progress",
+        "late-open-seeks-to-current-video-position",
+        "late-open-after-cue-end-never-replays",
+        "natural-end-is-one-shot-and-releases-decoder",
+        "fade-completes-near-100ms-and-releases-decoder",
+        "reentrant-fade-completes-every-callback-once",
+        "dispose-completes-pending-and-later-fade-callbacks",
+        "callback-failure-does-not-block-other-completions",
+        "runtime-mute-resumes-at-current-video-position",
+        "tail-audio-passes-video-end-and-finishes-once",
+        "tail-handoff-is-idempotent-and-ignores-backwards-video",
+        "late-open-during-tail-seeks-to-current-clock",
+        "late-open-after-tail-end-never-starts-or-retains-timers",
+        "tail-runtime-mute-resumes-at-independent-time",
+        "tail-runtime-zero-volume-resumes-at-independent-time",
+        "disabled-at-handoff-late-enable-seeks-without-replay",
+        "tail-fade-releases-clock-and-completes-all-callbacks",
+        "dispose-during-tail-releases-clock-and-pending-fade",
+        "decoder-failure-during-tail-releases-clock-and-stays-silent"
+      ]
+    },
+    "watcher": {
+      "passed": 21,
+      "names": [
+        "video-once-tail-no-activation",
+        "observe-timeout-no-activation",
+        "watcher-start-empty-baseline",
+        "watcher-start-does-not-activate-target-or-overlay",
+        "unrelated-executable-excluded",
+        "new-target-one-overlay",
+        "observe-completes-with-no-activation",
+        "passive-ready-and-single-process",
+        "watcher-auto-sound-config-respected",
+        "watcher-complete-intro-and-ready-fade",
+        "minimized-restore-no-replay",
+        "tray-hide-keeps-primary-cycle-consumed",
+        "tray-restore-no-replay",
+        "tray-hidden-before-watcher-restart",
+        "watcher-restart-hidden-process-no-replay",
+        "electron-child-no-overlay",
+        "new-activation-with-surviving-tray-host-no-overlay",
+        "hidden-baseline-restore-no-replay",
+        "complete-exit-rapid-relaunch-one-overlay",
+        "rapid-relaunch-ready-without-duplicate",
+        "stop-does-not-stop-target"
+      ]
+    },
+    "launcher": {
+      "passed": 10,
+      "names": [
+        "delayed-window",
+        "corrupt-video",
+        "reduced-motion",
+        "missing-video",
+        "no-window-timeout",
+        "preview-no-activation",
+        "preview-activation-conflict",
+        "render-check-activation-conflict",
+        "duplicate-start",
+        "root-config-unchanged"
+      ]
+    },
+    "page": {
+      "passed": 8,
+      "names": [
+        "light-blank-until-page",
+        "dark-blank-until-page",
+        "spinner-until-page",
+        "blank-page-times-out",
+        "spinner-only-times-out",
+        "missing-video-still-waits-for-page",
+        "transient-page-resets-stability",
+        "production-config-unchanged"
+      ]
+    },
+    "introFade": {
+      "passed": 9,
+      "names": [
+        "early",
+        "late",
+        "loss",
+        "missing-audio",
+        "silent",
+        "zero",
+        "reduced",
+        "fade-escape",
+        "fade-close"
+      ]
+    },
+    "transition": {
+      "passed": 11,
+      "names": [
+        "owned-window-only",
+        "passive-no-activation",
+        "real-video-to-tail",
+        "sampling-covers-short-blackout",
+        "before-and-after-covered",
+        "character-roi-no-black-frames",
+        "handoff-no-long-frozen-frame",
+        "prepared-tail-timeline-present",
+        "prepared-before-handoff",
+        "layout-before-handoff",
+        "first-frame-handoff-under-200ms"
+      ]
+    },
+    "tail": {
+      "passed": 2,
+      "names": [
+        "waiting",
+        "film"
+      ]
+    },
+    "fadePixels": {
+      "passed": 6,
+      "names": [
+        "owned-screen-region-only",
+        "no-black-frame-in-sampled-transition",
+        "visible-intermediate-transparency",
+        "fade-progress-is-forward",
+        "source-dissolves-into-loaded-target",
+        "adequate-sampling"
+      ]
+    }
+  },
+  "transition": {
+    "frames": 184,
+    "measuredFps": 57.8199,
+    "maxGapSeconds": 0.041,
+    "handoffMs": 115.613,
+    "longestDuplicateRunMs": 34.0
+  },
+  "matchedPose": {
+    "meanChannelError": 0.0816,
+    "maxChannelError": 2
+  },
+  "motion": {
+    "waiting": {
+      "activationRequests": 0,
+      "hairMovementScreenPixels": [
+        22.0,
+        33.0
+      ],
+      "fringeRelativeToFaceDesignPixels": 3.33
+    },
+    "film": {
+      "activationRequests": 0,
+      "hairMovementScreenPixels": [
+        17.0,
+        25.0
+      ],
+      "fringeRelativeToFaceDesignPixels": 2.6
+    }
+  },
+  "fade": {
+    "sampleCount": 137,
+    "fadeSeconds": 0.465,
+    "intermediateFrameCount": 11,
+    "maximumGapMilliseconds": 41.1365,
+    "blackFrames": 0
+  },
+  "scope": "Owned test windows and offline renders only. No official Codex cold start, no microphone recording and no GPU frame-rate guarantee."
+}
