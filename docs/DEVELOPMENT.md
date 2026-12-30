@@ -26,6 +26,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\tests\run-sound-integratio
 powershell -NoProfile -ExecutionPolicy Bypass -File .\tests\run-sound-overlay.ps1
 powershell -NoProfile -ExecutionPolicy Bypass -File .\tests\run-intro-fade.ps1
 powershell -NoProfile -ExecutionPolicy Bypass -File .\tests\run-lifetime-regression.ps1
+powershell -NoProfile -ExecutionPolicy Bypass -File .\tests\run-dismiss-button.ps1
 ```
 
 测试生成文件写入 `tests/output/`，仅本机保存，不放入 Git 或发布包。生命周期回归使用自己的模拟宿主和进程，不结束真实 Codex。
@@ -44,7 +45,11 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\tests\run-watcher-audio-ou
 
 ## 人物动作与镜头
 
-`src/PortraitRig.cs` 使用现有 1024×1536 立绘的坐标。眼睑图集先合到静态底图，再按头发、耳尖、耳坠、眼神及嘴角的独立权重表采样。每次都从原始像素重新计算，避免连续变形造成重影。欢迎动作是一次闭口浅笑。镜头与眼神由秒数驱动，音频文件独立播放。
+当前单眼近景使用四张 1254×1254 的透明素材。配置中的 `characterImage` 和 `closedEyeImage` 指定睁眼和闭眼图。半睁眼图 `dragon-starfall-half.png` 和龙角来源图 `dragon-starfall-horn-source.png` 与睁眼图同目录。后者保留换装前的原始龙角。`src/StarfallArt.cs` 以原始角为基准，将宽高各乘一次 0.85。轮廓高光共用变换，切勿再对输入图进行预缩放。
+
+`src/EyeRig.cs` 用三张眼睑关键帧计算睫毛曲线，露出下方虹膜。`src/PortraitRig.cs` 从原始像素采样，分别驱动发束、耳尖、耳坠、眼神、呼吸和嘴角。欢迎动作是一次闭口浅笑。音频文件独立播放。
+
+`src/StarfallSky.cs` 的流星在人物后方绘制。左下角读数按片头时钟推进，在默认交接点 7.75 秒达到 100%，随后降低亮度。页面检测和 8.30 秒的片头下限独立计算。右上关闭按钮由 `FilmSplash.DismissButton` 绘制，默认不显示底色，鼠标悬停、键盘聚焦或系统高对比度下显示圆形底色。原生按钮保留 35×35 的设计点击区。按钮测试用离屏窗口树检查命中区域、透明边角和关闭行为。
 
 `src/CinematicScene.cs` 负责轮廓、镜头、光点和排版。约 3.43 秒开始睁眼，约 5 秒对焦，5.71 秒起随欢迎语微笑和点头，7.46 秒前后镜头收稳。片头用离屏渲染的静音影片，片尾用相同的动作公式和纹理实时绘制。
 
@@ -73,6 +78,7 @@ $stills = (Get-Content -Raw .\output\waiting-art-latest.txt).Trim()
 $render = Get-ChildItem .\output -Directory -Filter 'render-2k-60fps-*' |
     Sort-Object LastWriteTime -Descending | Select-Object -First 1
 & '<Python解释器完整路径>' -B .\tests\verify_tail_visuals.py $capture --art-folder $stills --film-frame (Join-Path $render.FullName 'frame-0465.png')
+& '<Python解释器完整路径>' -B .\tests\verify_starfall.py $render.FullName
 ```
 
 ## 可选 Python 工具
@@ -81,8 +87,8 @@ $render = Get-ChildItem .\output -Directory -Filter 'render-2k-60fps-*' |
 
 | 工具 | 已安装环境中需要的包 | 结果 |
 | --- | --- | --- |
-| `build-eye-motion.ps1` / `tools/build_eye_motion.py` | NumPy、OpenCV | 对齐中间眼睑关键帧，重建运行图集 |
-| `tools/build_portrait_detail.py` | Pillow、NumPy | 温和增强人物与眼睑纹理 |
+| `build-eye-motion.ps1` / `tools/build_eye_motion.py` | NumPy、OpenCV | 重建旧版双眼图集 |
+| `tools/build_portrait_detail.py` | Pillow、NumPy | 增强旧版双眼立绘与眼睑纹理 |
 | `tools/pack_waiting_preview.py` | Pillow | 将导出帧制作成预览 GIF |
 | 图像分析脚本 | Pillow、NumPy | 分析自有模拟窗口的采样结果 |
 
@@ -92,12 +98,12 @@ $render = Get-ChildItem .\output -Directory -Filter 'render-2k-60fps-*' |
 # 先在选定解释器中核对依赖
 & '<Python解释器完整路径>' -B -c 'import PIL, numpy, cv2'
 
-# 此操作会重新生成素材；请在制作副本中运行
+# 以下两条仅用于旧版双眼素材，请在制作副本中运行
 powershell -NoProfile -ExecutionPolicy Bypass -File .\build-eye-motion.ps1 -PythonPath '<Python解释器完整路径>'
 & '<Python解释器完整路径>' -B .\tools\build_portrait_detail.py
 ```
 
-`dragon-eye-quarter.png`、`dragon-eye-half.png`、`dragon-eye-threequarter.png` 是图集重建输入，不能当作运行无用文件删除。原图和生成提示也用于素材来源记录。
+旧版双眼图集的关键帧和生成提示保留在源码包。当前单眼近景由 C# 载入时处理，无需运行上述两个旧版制作脚本。
 
 ## 重新编码片头视频
 
@@ -107,7 +113,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\build-eye-motion.ps1 -Pyth
 powershell -NoProfile -ExecutionPolicy Bypass -File .\render-preview.ps1
 ```
 
-此脚本会生成逐帧 PNG，以 H.264、CRF 16、BT.709 色彩矩阵写入正式视频位置。请在制作副本中操作。视频没有内置音轨，正式欢迎语由独立 WAV 播放。历史音频合成工具和未选用音轨已归档，不用于重建当前混音。
+此脚本会生成逐帧 PNG，以 H.264、CRF 14、BT.709 色彩矩阵写入正式视频位置。请在制作副本中操作。视频没有内置音轨，正式欢迎语由独立 WAV 播放。历史音频合成工具和未选用音轨已归档，不用于重建当前混音。
 
 ## 发布打包
 
