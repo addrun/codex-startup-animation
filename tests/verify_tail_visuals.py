@@ -94,12 +94,12 @@ def verify_screen(scenario, inset):
     images = [read_image(Path(record["path"])) for record in records]
     if len(images) < 4 or any(image.shape != images[0].shape for image in images):
         raise ValueError("Need at least four equal-size on-screen samples")
-    hair_regions = {"upperHair": (501, 311, 139, 152), "lowerHair": (489, 586, 243, 94),
-                    "forelock": (868, 168, 98, 135), "sideLock": (719, 312, 78, 143),
-                    "breathing": (943, 388, 103, 95)}
-    # Freeze the camera, background and interface. The ear and face now
-    # deliberately follow a breathing cycle and are measured separately.
-    fixed_regions = {"header": (28, 25, 403, 143), "sky": (27, 529, 364, 66)}
+    hair_regions = {"upperHair": (557, 267, 193, 185), "lowerHair": (494, 582, 280, 111),
+                    "forelock": (1120, 111, 104, 142), "sideLock": (927, 203, 83, 122),
+                    "breathing": (1184, 377, 72, 110)}
+    # Sample outside the shooting-star paths. Breathing, glints, the
+    # progress rail and the meteor sky have independent motion.
+    fixed_regions = {"header": (28, 25, 231, 68), "sky": (27, 529, 165, 66)}
     motion = {}
     for name, rectangle in hair_regions.items():
         samples = [crop(image, rectangle, inset) for image in images]
@@ -110,14 +110,19 @@ def verify_screen(scenario, inset):
     for name, rectangle in fixed_regions.items():
         samples = [crop(image, rectangle, inset) for image in images]
         changes = [different_pixels(samples[0], sample) for sample in samples[1:]]
-        anchors[name] = {"passed": not any(changes), "changedPixelsFromFirst": changes}
+        # DWM can round individual background channels differently on redraw.
+        # Keep raw counts, reject any larger difference or widespread drift.
+        max_delta = max(int(np.abs(sample - samples[0]).max()) for sample in samples[1:])
+        area = samples[0].shape[0] * samples[0].shape[1]
+        anchors[name] = {"passed": max_delta <= 1 and max(changes) <= 0.001 * area,
+                         "maxChannelError": max_delta, "changedPixelsFromFirst": changes}
     title = [crop(image, (79, 251, 399, 117), inset).mean(axis=2) > 138 for image in images]
     layout_changes = [int(np.count_nonzero(frame != title[0])) for frame in title[1:]]
     lettering = {"passed": all(n < title[0].size * 0.01 for n in layout_changes),
                  "maskChangedPixels": layout_changes}
     landmarks = {}
-    for name, rect in {"horn": (557, 40, 118, 102), "noseAndSmile": (945, 392, 102, 93),
-                       "forelock": (858, 213, 87, 99)}.items():
+    for name, rect in {"horn": (830, 31, 80, 79), "noseAndSmile": (1192, 379, 60, 97),
+                       "forelock": (1120, 141, 96, 94)}.items():
         positions = [offset(images[0], image, rect, inset) for image in images]
         movement = np.ptp(positions, axis=0)
         landmarks[name] = {"positions": positions, "excursion": movement.tolist(),
@@ -127,7 +132,7 @@ def verify_screen(scenario, inset):
                                      "relativeMotionX": float(np.ptp(local_sway[:, 0]))}
     excursions = {}
     scale, _, _ = viewport(images[0], inset)
-    for name, y, minimum_x, required in [("upperHair", 427, 492, 8), ("lowerHair", 669, 460, 6)]:
+    for name, y, minimum_x, required in [("upperHair", 410, 532, 8), ("lowerHair", 670, 485, 6)]:
         positions = [edge_position(image, y, minimum_x, inset) for image in images]
         distance = max(positions) - min(positions)
         excursions[name] = {"passed": distance >= required, "positionsDesignPixels": positions,

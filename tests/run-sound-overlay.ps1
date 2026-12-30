@@ -235,7 +235,8 @@ function Finish-SoundScenario {
         $clockReleased = @($events | Where-Object event -eq 'sound_video_released')
         $finished = @($events | Where-Object event -eq 'sound_finished')
         $pass = $pass -and $handoff.Count -eq 1 -and $clockReleased.Count -eq 1 -and $finished.Count -eq 0 -and $fade.Count -eq 1 -and
-            [Array]::IndexOf($events,$fade[0]) -gt [Array]::IndexOf($events,$handoff[0])
+            [Array]::IndexOf($events,$fade[0]) -gt [Array]::IndexOf($events,$handoff[0]) -and
+            [Array]::IndexOf($events,$fade[0]) -gt [Array]::IndexOf($events,$clockReleased[0])
     }
     if ($Scenario.Name -eq 'escape-close-with-audio') {
         $pass = $pass -and @($events | Where-Object { $_.event -eq 'overlay_dismissed' -and $_.detail -eq 'skip' }).Count -eq 1
@@ -321,8 +322,10 @@ try {
     $scenario = New-SoundScenario 'waiting-tail-close-with-audio' -Timeout 16
     $overlay = Start-OwnedSoundProcess $scenario.Launcher '--observe --media-fixture' $scenario.Folder
     Require-SoundStarted $scenario $overlay
-    if (-not (Wait-SoundCondition { $overlay.HasExited -or @(Read-SoundEvents $scenario | Where-Object event -eq 'tail_handoff_started').Count -eq 1 } 11500) -or $overlay.HasExited) {
-        throw 'Passive overlay did not reach the waiting-tail handoff.'
+    # The visual blend can begin 80 ms before audio leaves the video clock.
+    # Exercise close while the remaining cue is on its independent tail clock.
+    if (-not (Wait-SoundCondition { $overlay.HasExited -or @(Read-SoundEvents $scenario | Where-Object event -eq 'sound_video_released').Count -eq 1 } 11500) -or $overlay.HasExited) {
+        throw 'Passive overlay did not release the sound from the video clock.'
     }
     if (@(Read-SoundEvents $scenario | Where-Object event -eq 'sound_finished').Count -ne 0) {
         throw 'The cue ended before the close-in-tail test could exercise its remaining audio.'
