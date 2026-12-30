@@ -116,22 +116,7 @@ namespace DragonLauncher
             surface = new Grid { Background = Brushes.Black };
             surface.Children.Add(player);
             double scale = Width / Scene.DesignWidth;
-            cancel = new Button
-            {
-                Content = "×",
-                FontFamily = new FontFamily("Segoe UI"),
-                FontSize = 24 * scale,
-                Foreground = new SolidColorBrush(Color.FromRgb(237, 249, 253)),
-                Background = new SolidColorBrush(Color.FromArgb(108, 5, 17, 31)),
-                BorderThickness = new Thickness(0),
-                Width = 35 * scale,
-                Height = 35 * scale,
-                Margin = new Thickness(0, 18 * scale, 21 * scale, 0),
-                HorizontalAlignment = HorizontalAlignment.Right,
-                VerticalAlignment = VerticalAlignment.Top,
-                ToolTip = onlyPreview ? "关闭预览" : "关闭动画（Codex 继续启动）",
-                Focusable = false
-            };
+            cancel = new DismissButton(onlyPreview, scale);
             surface.Children.Add(cancel);
             surface.Children.Add(new Viewbox {
                 IsHitTestVisible = false, Stretch = Stretch.Uniform,
@@ -311,6 +296,67 @@ namespace DragonLauncher
                 return;
             }
             LaunchClose();
+        }
+
+        // Keep the native button's hit area and accessibility, but let the
+        // illustration show through. Do not paint a themed ButtonChrome.
+        internal sealed class DismissButton : Button
+        {
+            internal DismissButton(bool preview, double scale)
+            {
+                OverridesDefaultStyle = true;
+                FocusVisualStyle = null;
+                Width = Height = 35 * scale;
+                Margin = new Thickness(0, 18 * scale, 21 * scale, 0);
+                HorizontalAlignment = HorizontalAlignment.Right;
+                VerticalAlignment = VerticalAlignment.Top;
+                Cursor = Cursors.Hand;
+                string label = preview ? "关闭预览" : "关闭动画（Codex 继续启动）";
+                ToolTip = label;
+                System.Windows.Automation.AutomationProperties.SetName(this, label);
+                System.Windows.Automation.AutomationProperties.SetAutomationId(this, "DismissAnimation");
+            }
+
+            protected override void OnPropertyChanged(DependencyPropertyChangedEventArgs e)
+            {
+                base.OnPropertyChanged(e);
+                if (e.Property == IsMouseOverProperty || e.Property == IsPressedProperty ||
+                    e.Property == IsKeyboardFocusedProperty) InvalidateVisual();
+            }
+
+            private static void DrawCross(DrawingContext dc, Point center, double arm, Brush ink, double weight)
+            {
+                var pen = new Pen(ink, weight) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round };
+                dc.DrawLine(pen, new Point(center.X - arm, center.Y - arm), new Point(center.X + arm, center.Y + arm));
+                dc.DrawLine(pen, new Point(center.X - arm, center.Y + arm), new Point(center.X + arm, center.Y - arm));
+            }
+
+            protected override void OnRender(DrawingContext dc)
+            {
+                dc.DrawRectangle(Brushes.Transparent, null, new Rect(RenderSize));
+                double unit = Math.Min(RenderSize.Width, RenderSize.Height) / 35;
+                var center = new Point(RenderSize.Width / 2, RenderSize.Height / 2);
+                bool highContrast = SystemParameters.HighContrast;
+                bool active = IsMouseOver || IsPressed || IsKeyboardFocused || highContrast;
+                double arm = unit * (active ? 4.3 : 3.55);
+                if (active)
+                {
+                    double radius = (IsPressed ? 10.5 : 11.5) * unit;
+                    Brush fill = highContrast ? SystemColors.WindowBrush :
+                        new SolidColorBrush(Color.FromArgb((byte)(IsPressed ? 220 : 151), 249, 249, 255));
+                    Pen ring = IsKeyboardFocused ? new Pen(highContrast ? SystemColors.HighlightBrush :
+                        new SolidColorBrush(Color.FromRgb(83, 81, 138)), unit) : null;
+                    dc.DrawEllipse(fill, ring, center, radius, radius);
+                }
+                else
+                {
+                    // A fine light keyline keeps the mark readable during the dark opening.
+                    DrawCross(dc, center, arm, new SolidColorBrush(Color.FromArgb(96, 247, 246, 255)), 2.15 * unit);
+                }
+                Brush ink = highContrast ? SystemColors.WindowTextBrush : new SolidColorBrush(
+                    active ? Color.FromRgb(58, 55, 93) : Color.FromArgb(125, 70, 66, 104));
+                DrawCross(dc, center, arm, ink, (active ? 1.45 : 1.15) * unit);
+            }
         }
 
         // UI belongs to the live surface, including during the video-to-tail

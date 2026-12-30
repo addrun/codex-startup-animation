@@ -166,6 +166,9 @@ namespace DragonLauncher
             var panel = new System.Windows.Controls.Grid { Width = Scene.DesignWidth, Height = Scene.DesignHeight };
             panel.Children.Add(scene);
             panel.Children.Add(FilmSplash.SkipHint(preview, 1));
+            var dismiss = new FilmSplash.DismissButton(preview, 1);
+            dismiss.Click += delegate { Finish(); };
+            panel.Children.Add(dismiss);
             Content = new System.Windows.Controls.Viewbox { Child = panel, Stretch = Stretch.Uniform };
             ContentRendered += delegate { stopwatch.Start(); CompositionTarget.Rendering += Tick; Activate(); };
             Closed += delegate { done = true; CompositionTarget.Rendering -= Tick; stopwatch.Stop(); if (exitTransition != null) { exitTransition.Dispose(); exitTransition = null; } };
@@ -174,8 +177,7 @@ namespace DragonLauncher
             MouseLeftButtonDown += delegate(object sender, MouseButtonEventArgs e)
             {
                 var p = e.GetPosition(scene);
-                if (p.X > Scene.DesignWidth - 55 && p.Y < 67) Finish();
-                else if (p.Y < 73) DragMove();
+                if (p.Y < 73) DragMove();
             };
         }
         private void Tick(object sender, EventArgs e)
