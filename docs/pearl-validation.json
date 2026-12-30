@@ -1,0 +1,375 @@
+{
+  "date": "2026-12-30",
+  "sourceRevision": "b759d373be4308b6d98c9b22d710e3c33508aa0f",
+  "launcherSha256": "A8B00AD41DC30BB716E41AAAB2D944D3B9915E82126D18A668023ECC0F61173D",
+  "isolatedWatcherSha256": "7045234E27CFF4B393ECB5785497F95925FB485B91126E15AB4B64402B944DEB",
+  "movieSha256": "1BE163D043C5D2D2900027EE55F21AEA3713504B95AC5709DC84147C1CD7C1AD",
+  "audioSha256": "8ABC55F8D29BCA17B973DDFC48A89DF91214AF841AE521462495CB13A95E3D88",
+  "configSha256": "9D04AF64AD6B15AE80469896B5DE504A8C6BB5C47E3A389199F053AF9A0B7946",
+  "render": {
+    "codec_name": "h264",
+    "width": 2560,
+    "height": 1440,
+    "pix_fmt": "yuv420p",
+    "color_space": "bt709",
+    "r_frame_rate": "60/1",
+    "duration": "8.000000",
+    "nb_read_frames": "480"
+  },
+  "portraitSha256": {
+    "dragon-pearl-dress.png": "EC0009FCE490BD4C29CAEAD577BE36B8210B76763DC6339D902B89660135731A",
+    "dragon-pearl-horn.png": "D14F343DB3D97F84A08080430580314C760A27CF408B4520AE8C592557D5B2D1"
+  },
+  "volume": 0.44,
+  "hornScaleFromPreWardrobe": 0.85,
+  "button": {
+    "hitBoxDesignPixels": [
+      35,
+      35
+    ],
+    "idleArmDesignPixels": 3.55,
+    "idleBackplate": false,
+    "focusOrHoverDisc": true
+  },
+  "suites": {
+    "sound": {
+      "passed": 24,
+      "names": [
+        "welcome-pcm-8.30s-tail-and-44pct-playback",
+        "disabled-sound-never-opens-a-decoder",
+        "zero-volume-never-opens-a-decoder",
+        "missing-audio-does-not-block-and-completes-callback",
+        "decoder-error-remains-silent",
+        "asynchronous-preload-waits-for-video-progress",
+        "late-open-seeks-to-current-video-position",
+        "late-open-after-cue-end-never-replays",
+        "natural-end-is-one-shot-and-releases-decoder",
+        "fade-completes-near-100ms-and-releases-decoder",
+        "reentrant-fade-completes-every-callback-once",
+        "dispose-completes-pending-and-later-fade-callbacks",
+        "callback-failure-does-not-block-other-completions",
+        "runtime-mute-resumes-at-current-video-position",
+        "tail-audio-passes-video-end-and-finishes-once",
+        "tail-handoff-is-idempotent-and-ignores-backwards-video",
+        "late-open-during-tail-seeks-to-current-clock",
+        "late-open-after-tail-end-never-starts-or-retains-timers",
+        "tail-runtime-mute-resumes-at-independent-time",
+        "tail-runtime-zero-volume-resumes-at-independent-time",
+        "disabled-at-handoff-late-enable-seeks-without-replay",
+        "tail-fade-releases-clock-and-completes-all-callbacks",
+        "dispose-during-tail-releases-clock-and-pending-fade",
+        "decoder-failure-during-tail-releases-clock-and-stays-silent"
+      ]
+    },
+    "watcher": {
+      "passed": 21,
+      "names": [
+        "video-once-tail-no-activation",
+        "observe-timeout-no-activation",
+        "watcher-start-empty-baseline",
+        "watcher-start-does-not-activate-target-or-overlay",
+        "unrelated-executable-excluded",
+        "new-target-one-overlay",
+        "observe-completes-with-no-activation",
+        "passive-ready-and-single-process",
+        "watcher-auto-sound-config-respected",
+        "watcher-complete-intro-and-ready-fade",
+        "minimized-restore-no-replay",
+        "tray-hide-keeps-primary-cycle-consumed",
+        "tray-restore-no-replay",
+        "tray-hidden-before-watcher-restart",
+        "watcher-restart-hidden-process-no-replay",
+        "electron-child-no-overlay",
+        "new-activation-with-surviving-tray-host-no-overlay",
+        "hidden-baseline-restore-no-replay",
+        "complete-exit-rapid-relaunch-one-overlay",
+        "rapid-relaunch-ready-without-duplicate",
+        "stop-does-not-stop-target"
+      ]
+    },
+    "launcher": {
+      "passed": 10,
+      "names": [
+        "delayed-window",
+        "corrupt-video",
+        "reduced-motion",
+        "missing-video",
+        "no-window-timeout",
+        "preview-no-activation",
+        "preview-activation-conflict",
+        "render-check-activation-conflict",
+        "duplicate-start",
+        "root-config-unchanged"
+      ]
+    },
+    "page": {
+      "passed": 8,
+      "names": [
+        "light-blank-until-page",
+        "dark-blank-until-page",
+        "spinner-until-page",
+        "blank-page-times-out",
+        "spinner-only-times-out",
+        "missing-video-still-waits-for-page",
+        "transient-page-resets-stability",
+        "production-config-unchanged"
+      ]
+    },
+    "intro": {
+      "passed": 9,
+      "names": [
+        "early",
+        "late",
+        "loss",
+        "missing-audio",
+        "silent",
+        "zero",
+        "reduced",
+        "fade-escape",
+        "fade-close"
+      ]
+    },
+    "transition": {
+      "passed": 11,
+      "names": [
+        "owned-window-only",
+        "passive-no-activation",
+        "real-video-to-tail",
+        "sampling-covers-short-blackout",
+        "before-and-after-covered",
+        "character-roi-no-black-frames",
+        "handoff-no-long-frozen-frame",
+        "prepared-tail-timeline-present",
+        "prepared-before-handoff",
+        "layout-before-handoff",
+        "first-frame-handoff-under-200ms"
+      ]
+    },
+    "fade": {
+      "passed": 6,
+      "names": [
+        "owned-screen-region-only",
+        "no-black-frame-in-sampled-transition",
+        "visible-intermediate-transparency",
+        "fade-progress-is-forward",
+        "source-dissolves-into-loaded-target",
+        "adequate-sampling"
+      ]
+    },
+    "passiveSound": {
+      "passed": 7,
+      "names": [
+        "reentrant-window-close",
+        "page-ready-close-with-audio",
+        "timeout-close-with-audio",
+        "waiting-tail-natural-sound-end",
+        "escape-close-with-audio",
+        "waiting-tail-close-with-audio",
+        "preview-complete-cue-after-video"
+      ]
+    },
+    "watcherLifecycle": {
+      "passed": 18,
+      "names": [
+        "watcher-empty-baseline-never-activates-target-or-observer",
+        "unrelated-cli-excluded",
+        "first-cold-start-once-passive-only",
+        "observer-never-restarts-target",
+        "minimized-restore-no-replay",
+        "tray-hide-keeps-live-primary",
+        "tray-restore-no-replay",
+        "native-window-destroy-live-primary-suppressed",
+        "native-window-recreate-same-primary-no-replay",
+        "watcher-restart-hidden-primary-no-baseline-replay",
+        "electron-child-does-not-create-new-cycle",
+        "renderer-type-excluded-through-poll-interval",
+        "new-activation-observed-with-surviving-primary-suppressed",
+        "temporary-activation-exit-retains-original-primary-cycle",
+        "hidden-baseline-restore-no-replay",
+        "complete-exit-rapid-relaunch-new-cycle-once",
+        "second-cold-start-no-duplicates-or-target-activation",
+        "watcher-stop-does-not-stop-live-target"
+      ]
+    },
+    "watcherLifetime": {
+      "passed": 17,
+      "names": [
+        "host-job-has-kill-on-close",
+        "explorer-launch-created-independent-watcher",
+        "ordinary-child-dies-with-host",
+        "control-alive-before-parent-exit",
+        "dead-original-watcher-status-is-rejected",
+        "watcher-survives-host-exit",
+        "heartbeat-continues-after-host-exit",
+        "live-status-verifies-process-and-heartbeat",
+        "target-start-1-shows-one-overlay",
+        "target-start-1-remains-observe-only",
+        "target-exit-1-rearms-watcher",
+        "target-start-2-shows-one-overlay",
+        "target-start-2-remains-observe-only",
+        "target-exit-2-rearms-watcher",
+        "stopped-status-is-not-running",
+        "stale-running-report-is-rejected",
+        "status-query-preserves-last-heartbeat-evidence"
+      ]
+    },
+    "pageWorker": {
+      "passed": 3,
+      "names": [
+        "blocked-provider-deadline",
+        "close-cancels-blocked-provider",
+        "parent-exit-releases-worker"
+      ]
+    },
+    "dismiss": {
+      "passed": 14,
+      "names": [
+        "film-square-target",
+        "film-accessible",
+        "film-center-edges-and-corners",
+        "film-transparent-corners-1x",
+        "film-transparent-corners-2x",
+        "film-transparent-corners-3x",
+        "film-invoke-dismisses-preview",
+        "waiting-square-target",
+        "waiting-accessible",
+        "waiting-center-edges-and-corners",
+        "waiting-transparent-corners-1x",
+        "waiting-transparent-corners-2x",
+        "waiting-transparent-corners-3x",
+        "waiting-invoke-dismisses-preview"
+      ]
+    },
+    "art": {
+      "passed": 8,
+      "names": [
+        "complete-qhd-frame-sequence",
+        "intro-rail-monotonic",
+        "intro-rail-lit-and-complete",
+        "graduated-eye-opening",
+        "four-moving-meteor-cores",
+        "no-encoded-black-hold",
+        "tail-frame-matches-handoff",
+        "blink-and-reopen"
+      ]
+    },
+    "pearl": {
+      "passed": 13,
+      "names": [
+        "skyTextAndRail",
+        "fringe",
+        "eye",
+        "earring",
+        "sideHair",
+        "ends",
+        "pearlHorn",
+        "softSmile",
+        "noseRight",
+        "shortSoftShadow",
+        "smallHighlight",
+        "pleatedCollar",
+        "navySleeve"
+      ]
+    },
+    "tailScreen": {
+      "passed": 2,
+      "names": [
+        "waiting",
+        "film"
+      ]
+    }
+  },
+  "checkCount": 171,
+  "matchedRenders": {
+    "previousRevision": "1912e4abffb77eacd8801a9b540a7c9836411720",
+    "filmFrames": 480,
+    "tailFrames": 375,
+    "fullyPaintedFrom": 210,
+    "comparedFrames": {
+      "skyTextAndRail": 855,
+      "fringe": 645,
+      "eye": 645,
+      "earring": 645,
+      "sideHair": 645,
+      "ends": 645
+    },
+    "changedFrames": {
+      "skyTextAndRail": 0,
+      "fringe": 0,
+      "eye": 0,
+      "earring": 0,
+      "sideHair": 0,
+      "ends": 0
+    },
+    "before": {
+      "hornMedianLuma": 153.88,
+      "lipRedMinusGreen95": 79.0,
+      "noseShadowX": 2504.08,
+      "noseShadowPixels": 532,
+      "noseHighlights": 700,
+      "collarMedian": 51,
+      "sleeveBlueMinusRed": -2.82
+    },
+    "after": {
+      "hornMedianLuma": 216.73,
+      "lipRedMinusGreen95": 66.0,
+      "noseShadowX": 2541.89,
+      "noseShadowPixels": 44,
+      "noseHighlights": 31,
+      "collarMedian": 220,
+      "sleeveBlueMinusRed": 28.67
+    }
+  },
+  "transition": {
+    "screenFrames": 184,
+    "sampleHz": 57.66,
+    "maximumGapMs": 46.0,
+    "blackFrames": 0,
+    "longestDuplicateRunMs": 18.0,
+    "handoffMs": 98.072
+  },
+  "matchedPose": {
+    "meanChannelError": 0.07057083695023147,
+    "maxChannelError": 2
+  },
+  "introRail": {
+    "progressSamples": 50,
+    "maxProgressErrorPixels": 1
+  },
+  "motion": {
+    "waiting": {
+      "activationRequests": 0,
+      "hairMovementScreenPixels": [
+        21.0,
+        26.0
+      ],
+      "fringeRelativeToFaceDesignPixels": 4.67,
+      "maxAnchorChannelError": 1,
+      "anchorRawChanges": 13
+    },
+    "film": {
+      "activationRequests": 0,
+      "hairMovementScreenPixels": [
+        16.0,
+        19.0
+      ],
+      "fringeRelativeToFaceDesignPixels": 5.2,
+      "maxAnchorChannelError": 1,
+      "anchorRawChanges": 4
+    }
+  },
+  "fade": {
+    "sampleCount": 139,
+    "fadeSeconds": 0.467,
+    "intermediateFrameCount": 9,
+    "maximumGapMilliseconds": 41.951,
+    "blackFrames": 0
+  },
+  "cpuUpdateMs": {
+    "samples": 300,
+    "mean": 4.334,
+    "p95": 7.477,
+    "maximum": 57.99
+  },
+  "scope": "Offline renders, isolated silent fixtures and owned windows. Raw anchor differences are retained. Per sample at most 0.1% of anchor pixels may differ by one channel level. CPU update excludes GPU presentation. No live Codex restart, system reboot or sustained FPS guarantee."
+}

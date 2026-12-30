@@ -45,7 +45,16 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\tests\run-watcher-audio-ou
 
 ## 人物动作与镜头
 
-当前单眼近景使用四张 1254×1254 的透明素材。配置中的 `characterImage` 和 `closedEyeImage` 指定睁眼和闭眼图。半睁眼图 `dragon-starfall-half.png` 和龙角来源图 `dragon-starfall-horn-source.png` 与睁眼图同目录。后者保留换装前的原始龙角。`src/StarfallArt.cs` 以原始角为基准，将宽高各乘一次 0.85。轮廓高光共用变换，切勿再对输入图进行预缩放。
+当前单眼近景使用六张 1254×1254 的透明素材。配置中的 `characterImage` 和 `closedEyeImage` 指定睁眼和闭眼图。其余四张与睁眼图放在同一目录。
+
+| 文件 | 使用方式 |
+| --- | --- |
+| `dragon-starfall-half.png` | 半睁眼关键帧，与睁眼、闭眼原图一起控制眼睑 |
+| `dragon-starfall-horn-source.png` | 保留原始龙角的边界、比例和透明度 |
+| `dragon-pearl-dress.png` | 仅取服装、领口与鼻唇区域，避开眼睑和外层发束 |
+| `dragon-pearl-horn.png` | 仅取珍珠白的龙角颜色，保留原始轮廓，图中其他区域不参与合成 |
+
+`src/StarfallArt.cs` 在载入时合成底图，再从同一底图生成轮廓、睁眼与闭眼画面。龙角宽高以原始角为基准各乘一次 0.85，轮廓高光共用变换。切勿再次预缩放。生成记录见 [近景基础素材](../assets/dragon-starfall-prompts.json) 和 [衣装、鼻唇及龙角](../assets/dragon-pearl-prompts.json)。
 
 `src/EyeRig.cs` 用三张眼睑关键帧计算睫毛曲线，露出下方虹膜。`src/PortraitRig.cs` 从原始像素采样，分别驱动发束、耳尖、耳坠、眼神、呼吸和嘴角。欢迎动作是一次闭口浅笑。音频文件独立播放。
 
@@ -80,6 +89,8 @@ $render = Get-ChildItem .\output -Directory -Filter 'render-2k-60fps-*' |
 & '<Python解释器完整路径>' -B .\tests\verify_tail_visuals.py $capture --art-folder $stills --film-frame (Join-Path $render.FullName 'frame-0465.png')
 & '<Python解释器完整路径>' -B .\tests\verify_starfall.py $render.FullName
 ```
+
+如果保留了 `1912e4a` 的无损渲染目录，可运行 `tests/verify_pearl.py <旧帧目录> <新帧目录>`。它比较两版的 480 对 PNG，并在第 465 帧检查衣领、袖口、鼻影、唇色和角的亮度。加上 `--before-tail <旧等待目录> --after-tail <新等待目录>` 可再核对 375 对以 `waiting-0000.png` 起始的 60 Hz 等待画面。描边路径随服装轮廓变化，前 3.5 秒只比较左侧背景、文字和进度条。完整显色后还会比较眼睛、耳坠和三处发束。结果写入新帧目录的 `pearl-checks.json`。
 
 ## 可选 Python 工具
 
