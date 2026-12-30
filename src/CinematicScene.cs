@@ -126,9 +126,11 @@ namespace DragonLauncher
             if (prepared == null)
             {
                 string folder = Path.GetDirectoryName(config.Image);
-                var horn = Path.Combine(folder, "dragon-starfall-horn-source.png");
                 StarfallArt.Register(LoadImage(root, config.Image, false), LoadImage(root, config.ClosedImage, false),
-                    LoadImage(root, horn, false), preferDetailTextures, out opened, out closed);
+                    LoadImage(root, Path.Combine(folder, "dragon-starfall-horn-source.png"), false),
+                    LoadImage(root, Path.Combine(folder, "dragon-pearl-dress.png"), false),
+                    LoadImage(root, Path.Combine(folder, "dragon-pearl-horn.png"), false),
+                    preferDetailTextures, out opened, out closed);
                 var half = LoadImage(root, Path.Combine(folder, "dragon-starfall-half.png"), false);
                 rig = new PortraitRig(opened, new EyeRig(closed, StarfallArt.Detail(half, preferDetailTextures)));
             }
@@ -136,7 +138,7 @@ namespace DragonLauncher
             if (!waitingOnly && !reducedMotion)
             {
                 // Match the full painted silhouette, including the cropped
-                // horn, the star pendant and the edge of the jacket.
+                // horn, the star pendant and the folds of the sleeve.
                 trace = new StrokeTrace(closed, new Rect(0, 0, opened.PixelWidth, opened.PixelHeight));
                 mesh = BuildCurveMesh(closed);
                 bloomArea = new Rect(0, 0, opened.PixelWidth, opened.PixelHeight);

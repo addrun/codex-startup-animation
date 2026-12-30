@@ -32,6 +32,7 @@ $common = @('README.md', 'VALIDATION.md', 'THIRD_PARTY_NOTICES.md', 'launcher.co
     'output/gpt-dragon-cinematic-2k-60fps.mp4')
 $sourceRootFiles = @('.gitignore', '.gitattributes', 'build.ps1', 'build-eye-motion.ps1', 'render-preview.ps1')
 $runtimeAssets = @('dragon-starfall-open.png', 'dragon-starfall-closed.png', 'dragon-starfall-half.png', 'dragon-starfall-horn-source.png',
+    'dragon-pearl-dress.png', 'dragon-pearl-horn.png',
     'dragon-startup.wav', 'dragon-startup-sound.json')
 
 function Get-AllowedFiles([string]$Folder, [string[]]$Extensions) {

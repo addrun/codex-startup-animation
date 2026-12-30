@@ -33,6 +33,69 @@ namespace DragonLauncher
             return HornAnchor + (x - HornAnchor) * HornScale;
         }
 
+        // Register the new paint on the original animation plate once, before
+        // extracting contours or building motion maps. Keep its alpha, the
+        // exact lash and iris pixels, and the transparent spaces between locks.
+        private static void Paint(byte[] plate, byte[] cel, int i, int j, double amount)
+        {
+            amount *= S((cel[j + 3] - 200) / 46.0);
+            if (amount <= 0 || plate[i + 3] == 0) return;
+            for (int c = 0; c < 3; c++)
+                plate[i + c] = (byte)Math.Round(plate[i + c] + (cel[j + c] - plate[i + c]) * amount);
+        }
+
+        private static void DressAndExpression(byte[] plate, byte[] dress)
+        {
+            // Stay on the cheek side of the curl and away from EyeRig.
+            for (int y = 620; y < 865; y++)
+            {
+                double cheek = 1114 + 40 * S((736 - y) / 60.0);
+                double feather = S((y - 620) / 27.0) * S((865 - y) / 32.0);
+                // Keep both ends of the short nose shadow inside the crop
+                // through the breathing cycle. Leave the smile registered 1:1.
+                int nose = (int)Math.Round(12 * S((y - 642) / 27.0) * S((754 - y) / 32.0));
+                for (int x = (int)cheek; x < Size; x++)
+                {
+                    int i = (y * Size + x) * 4;
+                    int offset = Math.Min(nose, Size - 1 - x);
+                    Paint(plate, dress, i, i + 4 * offset, feather * S((x - cheek) / 30));
+                }
+            }
+
+            // Follow the back hair above the ruffles, dipping under the chin
+            // at the right edge. Keep the outer moving locks on their old cel.
+            for (int x = 319; x < Size; x++)
+            {
+                double top = 894 + 86 * S((x - 740) / 147.0)
+                    - 40 * S((x - 950) / 109.0) + 40 * S((x - 1159) / 94.0);
+                for (int y = (int)top; y < Size; y++)
+                {
+                    double left = Math.Max(319, 515 - 0.77 * (y - 900));
+                    int i = (y * Size + x) * 4;
+                    Paint(plate, dress, i, i, S((y - top) / 38.0) * S((x - left) / 40.0));
+                }
+            }
+        }
+
+        private static void PearlFinish(byte[] original, byte[] pearl)
+        {
+            // Use the existing silhouette and glint track. Register the top
+            // bevel of the new painted cel inside the old outline, then
+            // apply the shared 85% placement exactly once in PlaceHorn.
+            for (int y = 0; y < 318; y++)
+            {
+                double left = 455 + 66 * S((y - 160) / 52.0) + 79 * S((y - 253) / 58.0);
+                double right = 742 + 23 * S(y / 75.0) - 140 * S((y - 50) / 252.0);
+                for (int x = (int)left; x < right; x++)
+                {
+                    int i = (y * Size + x) * 4;
+                    int offset = (int)Math.Round(10 * S((62 - y) / 39.0) * S((614 - x) / 86.0));
+                    double edge = S((x - left) / 11) * S((right - x) / 19) * S((318 - y) / 20.0);
+                    Paint(original, pearl, i, i + 4 * offset, edge);
+                }
+            }
+        }
+
         // The wardrobe drawing included a narrower replacement horn.
         // Use the original segmented horn at exactly 85% of both dimensions.
         // Blend the join in the hair, outside the horn's inked silhouette.
@@ -107,11 +170,15 @@ namespace DragonLauncher
             return Freeze(data);
         }
 
-        internal static void Register(BitmapSource face, BitmapSource shut, BitmapSource horn, bool detail,
+        internal static void Register(BitmapSource face, BitmapSource shut, BitmapSource horn,
+            BitmapSource dress, BitmapSource pearl, bool detail,
             out BitmapSource openFrame, out BitmapSource closedFrame)
         {
             byte[] plate = Decode(face);
-            PlaceHorn(plate, Decode(horn));
+            DressAndExpression(plate, Decode(dress));
+            byte[] originalHorn = Decode(horn);
+            PearlFinish(originalHorn, Decode(pearl));
+            PlaceHorn(plate, originalHorn);
             Finish(plate, detail);
             openFrame = Freeze(plate);
 

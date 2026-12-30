@@ -1,0 +1,41 @@
+{
+  "version": 1,
+  "tool": "OpenAI image_gen",
+  "format": "1254 × 1254 transparent PNG",
+  "base": "dragon-starfall-prompts.json",
+  "steps": [
+    {
+      "purpose": "衣装和淡唇底稿",
+      "inputs": [
+        "dragon-starfall-open.png",
+        "使用者提供的服装主参考（深蓝泡袖、白色褶边）",
+        "使用者提供的服装辅助参考（领结和蓝色菱形胸针）",
+        "gpt-dragon-reference-v3.png"
+      ],
+      "prompt": "Use case: precise-object-edit, identity-preserve. Deliver a transparent square cel to replace three local regions in an existing anime animation. Input 1 is the actual locked drawing to edit, a silver-haired adult dragon woman aged about 24. Copy image 1 as precisely as possible at its exact SQUARE 1254 x 1254 canvas, with the exact tight crop showing just ONE eye on the far right and no background. The eyes, lashes, hair and earring from image 1 must register exactly with the other animation cels. Inputs 2 and 3 are wardrobe references ONLY. Use input 2 as primary clothing guide. Input 4 is an earlier portrait, for the understated lip tone and tiny nose shading ONLY. Do NOT adopt the framing, character proportions or pose of inputs 2, 3 or 4.\nMake just these localized edits in image 1:\n1) Replace neon biker jacket, bare shoulder, leather choker, buckle, chain, straps and all hot pink piping with the youthful, elegant midnight-navy and white maid-inspired dress in reference 2. At the bottom of this SAME very tight crop show its rounded short navy puff sleeve covering the shoulder, tailored gathers with soft blue-violet reflections, a beautiful row of broad, sculptural, crisp white ruffles curving over the shoulder toward her neck like reference 2. The neck is still naturally visible above a low neat white pleated stand collar, a tidy dark navy fabric bow with a small luminous sky blue faceted diamond brooch and slender antique gold rim (reference 3) at the base of the neck, partly cut off by the bottom right edge. This visible ribbon and white pleats distinguish the costume even cropped. Attractive finely detailed layered fabric and seams. No headpiece, no accessories on her hair, no wings.\n2) Keep the same small, closed, slightly upward smile at the right edge. Make the lips much fainter and more youthful: a delicate short muted dusty-peach line and a barely-there blush below it, Japanese anime understatement like input 4. No lipstick, no wet gloss, no white shine or thick pink band. \n3) Simplify the nose tip to one subtle pinprick of soft light slightly further RIGHT towards the right edge. Remove the long left-leaning triangular nose shadow, the strong nose contour, dark nostril stroke and shiny white blotch. Let the cheek blend naturally into a tiny pale peach indication of the nose just under the highlight. Keep the fine smile in its present position.\nEverything else stays as in input 1. Exact same silver-lilac hair, iridescent violet iris, long elf ear, fine silver four-point star earring, unchanged horn, lit strands and sharp intricate high-end linework. No new hairstyle, no zoom, no extra face or eye. No text, symbols, logos or background effects. Preserve the existing transparent cutout and all the open spaces between strands. True alpha PNG.",
+      "output": "中间稿，仅用于下一步细化，不随包分发"
+    },
+    {
+      "purpose": "鼻影与面部局部修订",
+      "inputs": [
+        "衣装和淡唇底稿",
+        "上一版单眼近景",
+        "浅鼻影参考"
+      ],
+      "prompt": "Use case: precise-object-edit for an anime animation cel. Image 1 is the exact square transparent working portrait of an adult 24-year-old silver dragon woman. Edit ONLY the nose area of this existing artwork. Image 2 is her previous nose for comparison, not desired. Image 3 is a subtle anime skin-shading reference ONLY. Keep image 1 identical, completely unchanged other than the tiny nose-tip area, including the one violet eye, smile, pearl earring, all locks of hair and the frilled navy maid outfit. No zoom, no recentering, no change of angle. This is a micro-retouch.\nThe tiny isolated specular white dot on the right of image 1 looks like a sparkle rather than a nose. Replace that dot with a gently lit nose tip, delicate soft satin highlight that is just a few pixels wide, and a TINY short pale, barely-there peach shadow at the lower right of the tip. Suggest a nose with a couple soft painterly strokes or a subdued skin-tone half-moon, aligned above the smile and quite close to the right canvas edge. Compared to image 2, move nose shading about 16 pixels RIGHT, make it much shorter, softer and lighter. The small accent at the naris should be a tiny warm dusty pink dash, NOT a long slash, dark contour, prominent triangle, black spot, strong nostril or shine. No blush stripe, no extra freckles, no new light specks. Keep her fresh slight closed smile and subtle natural lip color. Do not change her expression or face shape. Keep the artwork ultra sharp and exactly aligned to image 1, same 1254 by 1254 square canvas. Same one-eye macro crop. Output one transparent RGBA PNG, existing silhouette, no background, no text.",
+      "output": "dragon-pearl-dress.png",
+      "sha256": "EC0009FCE490BD4C29CAEAD577BE36B8210B76763DC6339D902B89660135731A"
+    },
+    {
+      "purpose": "原龙角提亮",
+      "inputs": [
+        "dragon-starfall-horn-source.png",
+        "使用者提供的白色龙角参考"
+      ],
+      "prompt": "Use case: precise-object-edit. Image 1 is a transparent square production cel for animation, a close crop of a silver-haired adult anime dragon woman with one violet eye visible. Reproduce image 1 pixel-for-pixel at the SAME square framing 1254 × 1254 with true alpha. Only recolor the SINGLE segmented lavender-grey dragon horn that emerges from the silver hair at the TOP edge near center-left, currently medium gray. Image 2 is a color swatch reference only for the white horn. Change this horn in place to luminous pearly milk white, softly warm ivory-white highlights, very light cool lavender half-shadows and delicate pearl reflections. Preserve subtle curved faceted sections with thin lavender-gray seam lines, the fine serrated contour and icy blue rim. It should look lighter and whiter, a beautiful porcelain white against silver-lilac hair, not overexposed or flat. Treat the existing silhouette and every ridge like a traced mask. No change at all to horn size, position, silhouette or tips. The horn remains cut off at top, exactly as now. Do not add any clothing, other horn, accessory or headband. The rest of the illustration, face, hair, clothing, eye, elf ear and earring stay precisely as in input image 1. Do NOT use image 2 for any composition. Preserve the crisp strands and the transparent gaps between them. No reframe, no zoom-out, no new elements, no background. Output one transparent square RGBA PNG.",
+      "output": "dragon-pearl-horn.png",
+      "sha256": "D14F343DB3D97F84A08080430580314C760A27CF408B4520AE8C592557D5B2D1"
+    }
+  ],
+  "compositing": "StarfallArt.cs 仅从第一张成稿取服装和鼻唇局部，从第二张成稿取角的颜色。沿用旧底图的透明度、眼部、轮廓和动作。龙角按原画宽高各乘一次 0.85。"
+}
