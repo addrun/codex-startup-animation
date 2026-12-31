@@ -1,25 +1,39 @@
-# Codex 龙娘启动等待动画
+# Codex 龙娘开屏动画
 
-点击 Codex 官方图标后，开屏程序在后台静默准备，等主窗口出现再播放龙娘动画和欢迎语。完整片头结束且页面就绪后，动态片尾透明淡出，露出主界面。
+在 Windows 上照常点击 Codex 官方图标。主窗口出现时，银龙从星光勾勒的轮廓中睁开眼睛，随欢迎语轻轻点头。页面准备好后，动画淡出，原位露出 Codex。
 
-![动画预览](docs/images/preview.png)
+[下载当前源码](https://github.com/addrun/codex-startup-animation/archive/refs/heads/main.zip) · [快速开始](#快速开始) · [预览与独立入口](#预览与独立入口) · [配置](#配置) · [常见问题](#常见问题) · [验证记录](VALIDATION.md)
 
-[下载与版本列表](https://github.com/addrun/codex-startup-animation/releases) · [安装与启用](#安装与启用) · [配置](#配置) · [常见问题](#常见问题) · [开发说明](docs/DEVELOPMENT.md) · [验证记录](VALIDATION.md) · [公开前隐私检查](docs/PRIVACY_REVIEW.md)
+[![银龙单眼近景，银发与珍珠白龙角，深蓝泡袖配白色荷叶边，左侧为 Codex 标题与片头进度](docs/images/preview.png)](output/gpt-dragon-cinematic-2k-60fps.mp4)
 
-这是独立的 Windows 桌面辅助程序，未由 OpenAI 发布或背书。源码基于 [mytjxs/codex-startup-animation](https://github.com/mytjxs/codex-startup-animation) 修改；第三方代码、角色和音频来源见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。当前项目没有统一开源许可证，不能将整个仓库视为 MIT 授权。
+[查看 8 秒片头视频](output/gpt-dragon-cinematic-2k-60fps.mp4) · [试听欢迎语](assets/dragon-startup.wav)
 
-## 项目特点
+> **想用上图这版？** 请下载 `main` 源码并按下方步骤构建。[v2026.12.27 预发布包](https://github.com/addrun/codex-startup-animation/releases/tag/v2026.12.27) 使用旧版画面。仓库里的 MP4 只有画面，启动器会同步播放独立音轨，默认音量为 44%。
 
-- **保留官方入口，并行启动。** 监视器观察 Codex 进程与窗口事件，不改官方快捷方式。不等待动画播完才启动 Codex，也不重复发送启动请求。
-- **完整片头，按需等待。** 正式视频为 2560×1440、60 fps、8 秒；正常交接至少播放至 8.30 秒，覆盖完整欢迎语。页面提前就绪仍保留片头，片头之后的等待可随页面情况结束。
-- **银龙近景。** 右侧的单眼特写里，珍珠白的龙角映着淡紫色的光，银发落在深蓝泡袖和白色荷叶边上。星点勾出轮廓，镜头推近时龙娘睁眼、抬眸对焦，在欢迎语响起时轻轻点头、浅笑。刘海、鬓发、发梢和星形耳坠依次跟随动作。
-- **流星与片头进度。** 流星从标题与发丝之间的留白掠过。左下角的 INTRO 进度条只表示片头进度。到达 100% 后光线减弱，页面尚未就绪时会继续等待。
-- **片尾接着动。** 约 7.75 秒转入实时场景，固定镜头和文字位置。呼吸、眼神、发丝与标题光点延续片头的节奏，眨眼间隔有变化，偶尔会连眨两次。欢迎语只播放一遍。
-- **页面检测与透明淡出。** 主窗口可见、能响应，并检测到主要页面内容连续稳定 0.5 秒后，在片头完成时用约 0.45 秒整体透明淡出，露出下方的 Codex。
-- **窗口边界衔接。** 新启动使用普通 16:9 窗口，动画与 Codex 的可见边界对齐。记录普通窗口位置和高度，考虑显示器工作区、DPI 与不可见边框；只在启动交接阶段校准，之后可自由调整和最大化。
-- **声音、跳过与减少动画。** 自带 8.30 秒欢迎语混音，默认音量 44%。右上角的关闭按钮平时只显示细小的叉号，鼠标悬停或键盘聚焦时加深。Esc、Enter 和空格也能跳过。总等待上限为 40 秒。遵循系统减少动画设置时使用静止、静音画面，页面就绪后直接交接。
-- **每次启动只显示一次。** 官方桌面应用与 CLI 分开识别，Electron 子进程归并处理。已有窗口切换、最小化到托盘后恢复及监视器重启不补播；桌面主进程真正退出后重新待命。
-- **检测与状态留在本机。** 页面检测不做 OCR、不请求聊天文字或输入值，不保存或上传目标窗口截图；没有云端识图或遥测接口。本机运行状态默认排除在 Git 和发布包之外。
+## 快速开始
+
+适用于 **Windows 10/11 64 位**，需要 .NET Framework 4.x 和可用的 Windows 媒体播放组件。日常使用需要安装官方 Codex 桌面应用。编译和播放随附的成片无需 Python、FFmpeg、Node.js 或管理员权限。
+
+1. [下载当前源码 ZIP](https://github.com/addrun/codex-startup-animation/archive/refs/heads/main.zip)，完整解压到固定、可写的目录。已有旧版的用户请先看[升级与移动目录](#升级与移动目录)。
+2. 在能看到 `build.ps1` 的目录打开 PowerShell，运行以下命令。第一行生成启动器和监视器，第二行播放带声音的预览。
+
+   ```powershell
+   powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
+   .\Preview-Dragon.cmd
+   ```
+
+3. 想单独看眨眼、发丝和光点，双击 `Preview-Waiting-Dragon.cmd`。两种预览都不会打开 Codex 或添加登录项。
+4. 想从官方图标自动触发开屏，按[启用监视器](#启用监视器)操作。也可以直接双击 `Start-Codex-Dragon.cmd` 启动一次，无需启用后台监视。
+
+## 这一版有什么变化
+
+- **银龙近景**　保留右侧单眼构图，换上深蓝泡袖、白色荷叶边和蓝宝石领结。唇色更淡，鼻影收短并略向右移，龙角提亮为珍珠白。刘海、鬓发、发梢和星形耳坠随抬眸与点头依次摆动。
+- **片头与等待段连续播放**　2560×1440、60 fps 的片头从星光描边过渡到彩色近景。流星掠过标题和发丝之间的留白。片尾延续呼吸、眨眼和标题光点，偶尔会连眨两次。动画和欢迎语都只播放一遍。
+- **同一位置进入 Codex**　监视器等窗口可见后才展示动画。启动时按上次普通窗口的中心和高度对齐到 16:9，适配显示器工作区和 DPI。交接后可自由缩放或最大化。
+- **托盘恢复不重播**　监视器按桌面主进程判断一次启动。切换窗口、从托盘恢复、运行 CLI 或重启监视器均不会补播。监视器只观察启动事件，不改官方快捷方式。
+- **随时跳过**　按 Esc、Enter、空格或点击右上角的细小叉号即可收起动画，Codex 继续运行。系统开启减少动画时，默认改用静止、静音画面。
+
+页面检测在本机完成，不做 OCR，不保存或上传目标窗口截图。详见[检测方式与隐私](#检测方式与隐私)和[公开前隐私检查](docs/PRIVACY_REVIEW.md)。
 
 ## 一次启动如何交接
 
@@ -40,34 +54,28 @@
 
 ## 下载哪个文件
 
-本页预览取自当前源码中 6.68 秒的单眼近景。自行构建时，请使用同一次提交中的启动器源码、MP4、四张 `dragon-starfall-*.png` 和两张 `dragon-pearl-*.png`。这些素材共同决定片头和实时等待画面中的服饰、五官与龙角。混用新旧版本可能导致交接时突然换装。
-
-已发布的版本可在 [Release 列表](https://github.com/addrun/codex-startup-animation/releases) 的 Assets 中下载。较早的 [v2026.12.27](https://github.com/addrun/codex-startup-animation/releases/tag/v2026.12.27) 预发布版为系统托盘、监视器 EXE 和登录快捷方式加入了龙娘头像，保留托盘恢复修复、单独关闭官方登录任务的脚本及此前的眼部竖线修复。实际验证范围见 [验证记录](VALIDATION.md)。
-
-| 文件 | 用途 |
+| 需求 | 选择 |
 | --- | --- |
-| `codex-startup-animation-windows-*.zip` | 直接使用：包含两个 EXE、启停脚本、配置、必要素材、正式视频和说明 |
-| `codex-startup-animation-source-*.zip` | 修改或自行编译：包含源码、测试和素材工具，不含 EXE |
-| `SHA256SUMS.txt` | 核对各发布 ZIP 的 SHA-256 |
-| GitHub 自动提供的 `Source code (zip/tar.gz)` | 对应版本仓库快照；本机 EXE 不进入 Git，需自行构建 |
-
-运行包需要 **Windows 10/11 64 位、.NET Framework 4.x、可用的交互式桌面和已安装的官方 Codex 桌面应用**。正常使用无需 Python、FFmpeg、Node.js 或管理员权限，视频使用 Windows/WPF 媒体播放组件。
+| 使用本页展示的画面 | [main 源码 ZIP](https://github.com/addrun/codex-startup-animation/archive/refs/heads/main.zip)，按[快速开始](#快速开始)构建 |
+| 直接运行已发布的版本 | 在 [Releases](https://github.com/addrun/codex-startup-animation/releases) 的 Assets 中下载 `codex-startup-animation-windows-*.zip`，完整解压后即可预览 |
+| 修改特定版本的代码 | 选择该版本的 `codex-startup-animation-source-*.zip` 或 GitHub 的 `Source code`，两者均需构建 |
+| 核对发布包 | 下载同一版本的 `SHA256SUMS.txt`，与下方命令的输出比较 |
 
 ```powershell
-# 与 SHA256SUMS.txt 中对应文件的哈希比较
 Get-FileHash .\codex-startup-animation-windows-*.zip -Algorithm SHA256
 ```
 
-## 安装与启用
+请配套使用同一版本的启动器、配置、MP4 和 `assets/`。新版实时片尾依赖四张 `dragon-starfall-*.png` 和两张 `dragon-pearl-*.png`。单独替换视频可能导致片尾突然切回旧造型。
 
-1. 完整解压 `codex-startup-animation-windows-*.zip` 到固定且可写的目录，保留 EXE、配置、`assets/` 和 `output/` 中的正式视频。不要只复制一个 EXE，也不要在 ZIP 内直接运行。双击 `Preview-Dragon.cmd` 可先查看完整视频和当前音效，不打开 Codex。
-2. 在该目录打开 PowerShell，启用当前用户的后台监视和登录自启动：
+## 启用监视器
 
-   ```powershell
-   powershell -NoProfile -ExecutionPolicy Bypass -File .\Enable-Official-Codex-Animation.ps1
-   ```
+在包含两个 EXE 的目录打开 PowerShell，运行一次以下命令。它会立即启动监视器，并为当前用户添加监视器登录项。
 
-3. 结束当前 Codex 会话，从系统托盘菜单完全退出 Codex，再点击原来的官方图标验证。首次启用不会为已经打开或留在托盘中的 Codex 补播动画。
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\Enable-Official-Codex-Animation.ps1
+```
+
+如果 Codex 已经打开，可以继续当前会话。下次从托盘菜单完全退出 Codex 后，再点击官方图标就会看到开屏。
 
 启用不需要管理员权限，也不改写官方快捷方式。登录入口通过当前桌面的 Explorer 独立启动监视器，使其在 Codex 退出后继续运行。通知区域会出现“Codex 龙娘动画监视器”图标，可查看状态、打开项目目录或退出。
 
@@ -89,7 +97,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\Disable-Official-Codex-Ani
 ## 升级与移动目录
 
 1. 在旧目录运行 `Exit-Animation-Watcher.ps1`，确认监视器退出，并等待当前动画结束。
-2. 将新版运行包解压到新目录，保留旧目录作为回退副本。按需迁移自己的 `launcher.config.xml`，并与新版新增参数核对。
+2. 将新版运行包解压到新目录，或在新目录构建源码，保留旧目录作为回退副本。保留新版 `launcher.config.xml`，只迁移音量、等待时间等个人偏好，避免旧配置覆盖新版立绘路径。
 3. 如需保留窗口位置，可复制自己的 `output/window-geometry.xml`。运行日志不需要迁移或分发。
 4. 在新目录运行 `Enable-Official-Codex-Animation.ps1`，更新登录项，再检查状态和预览。
 
@@ -154,6 +162,10 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\Disable-Official-Codex-Ani
 
 ## 常见问题
 
+**为什么左下角已经到 100%，动画还在播放？**
+
+`INTRO` 显示片头进度，在约 7.75 秒进入实时等待画面时达到 100%。正常播放会保留完整的 8.30 秒欢迎语。此后如果页面还在加载，龙娘会继续眨眼和呼吸，直到页面就绪或达到总等待上限。
+
 **启用后点击官方图标，为什么没有动画？**
 
 运行状态脚本，确认监视器进程和心跳有效；再确认已从系统托盘菜单完全退出 Codex。首次启用、已有窗口切换和最小化到托盘后恢复不会触发。检查两个 EXE 和正式 MP4 是否完整，移动目录后重新启用。事件监视降级时扫描仍会补漏，但动画出现时机可能更晚。不要强行结束正在使用的 Codex 来测试。
@@ -216,7 +228,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
 
 已启用的监视器会占用其 EXE。需要更新运行版本时，先退出监视器，构建后再启用；仅验证源码时可在隔离目录构建。完整测试和可选素材制作见 [开发说明](docs/DEVELOPMENT.md)，验证范围见 [VALIDATION.md](VALIDATION.md)。
 
-新版验证包含眼睛与发丝的独立运动、减少动画模式、成片与实时片尾的画面对齐、加载页等待和淡出。原有的托盘生命周期与启动测试继续使用模拟宿主。共用单实例锁的测试需要依次运行，结果与适用范围见 [验证记录](VALIDATION.md)。
+[本版验证报告](docs/pearl-validation.json) 记录了 15 组共 171 项通过的检查。对照上版的 855 对无损帧，左侧背景、文字与进度条取样区逐帧一致。模拟窗口交接采到 184 帧，未见黑帧。测试使用模拟应用和离屏渲染，真实启动表现受设备和 Codex 版本影响。
 
 生成源码包和 Windows 运行包：
 
@@ -229,6 +241,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\package-release.ps1 
 Git 只跟踪 `output/` 中的正式 MP4；本机 EXE 和所有运行记录由 `.gitignore` 排除。上传前请阅读 [第三方来源与许可](THIRD_PARTY_NOTICES.md)，尤其是尚未明确授权的原项目与使用者提供素材。
 
 ## 来源与许可
+
+这是独立的 Windows 桌面辅助程序，未由 OpenAI 发布或背书。
 
 - 原启动动画代码来自 [mytjxs/codex-startup-animation](https://github.com/mytjxs/codex-startup-animation)，来源版本与哈希已记录；现有记录未找到该基准版本的明确许可证。
 - 当前欢迎语使用 [lxj5820/dsh-boot-animation](https://github.com/lxj5820/dsh-boot-animation) 音轨，经处理后加入混音，对应来源的 MIT 原文保存在 [LICENSES/dsh-boot-animation-MIT.txt](LICENSES/dsh-boot-animation-MIT.txt)。
