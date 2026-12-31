@@ -25,7 +25,7 @@ foreach ($folder in @('src', 'tests', 'tools', 'assets', 'docs', 'LICENSES')) {
     if (@($links).Count) { throw "Reparse points are not packaged: $folder" }
 }
 
-$common = @('README.md', 'VALIDATION.md', 'THIRD_PARTY_NOTICES.md', 'launcher.config.xml',
+$common = @('LICENSE', 'README.md', 'VALIDATION.md', 'THIRD_PARTY_NOTICES.md', 'launcher.config.xml',
     'Enable-Official-Codex-Animation.ps1', 'Disable-Official-Codex-Animation.ps1', 'Disable-Codex-LoginStartup.ps1',
     'Exit-Animation-Watcher.ps1', 'Get-Animation-WatcherStatus.ps1',
     'Preview-Dragon.cmd', 'Preview-Waiting-Dragon.cmd', 'Start-Codex-Dragon.cmd',
@@ -92,7 +92,7 @@ try {
             $manifest = [ordered]@{
                 schemaVersion=1; packageKind=$package.name; version=$Version;
                 generatedUtc=[DateTime]::UtcNow.ToString('o'); fileCount=$manifestFiles.Count;
-                stateAndLogsExcluded=$true; sourceLicense='See THIRD_PARTY_NOTICES.md';
+                stateAndLogsExcluded=$true; sourceLicense='MIT for original code and documentation by addrun only. See LICENSE and THIRD_PARTY_NOTICES.md.';
                 files=@($manifestFiles.ToArray())
             }
             $manifestBytes = $utf8.GetBytes(($manifest | ConvertTo-Json -Depth 6))

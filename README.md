@@ -58,4 +58,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\Disable-Official-Codex-Ani
 
 [升级与排障](docs/USAGE.md) · [完整配置](docs/USAGE.md#配置) · [开发说明](docs/DEVELOPMENT.md) · [验证记录](VALIDATION.md) · [来源与许可](THIRD_PARTY_NOTICES.md)
 
-本项目基于 [mytjxs/codex-startup-animation](https://github.com/mytjxs/codex-startup-animation) 修改，未由 OpenAI 发布或背书。项目没有统一开源许可证，第三方代码与素材的授权范围见来源说明。
+## 许可证
+
+addrun 原创的代码和文档采用 [MIT 许可证](LICENSE)，允许修改、再分发和商用。分发副本或实质性部分时须保留版权与许可声明。
+
+该授权不涵盖[上游项目](https://github.com/mytjxs/codex-startup-animation)的原有内容、第三方贡献、角色图、图标、视频或音频。详见[第三方声明](THIRD_PARTY_NOTICES.md)。本项目未由 OpenAI 发布或背书。
